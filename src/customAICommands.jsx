@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { Form, List, Action, ActionPanel, Icon, useNavigation, confirmAlert } from "@raycast/api";
+import { Form, List, Action, ActionPanel, Icon, useNavigation, confirmAlert, showToast, Toast } from "@raycast/api";
 
 import { CustomCommand, getCustomCommands, setCustomCommands } from "./helpers/customCommands.jsx";
 import useGPT from "./api/gpt.jsx";
@@ -8,6 +8,20 @@ import { help_action } from "./helpers/helpPage.jsx";
 import { stringToKeyboardShortcut } from "#root/src/helpers/helper.js";
 
 import { ChatProvidersReact } from "#root/src/api/data/providers_react.jsx";
+
+const RunCommand = ({ command }) =>
+  useGPT(
+    {},
+    {
+      showFormText: "Input",
+      processPrompt: command.processPromptFunction(),
+      useSelected: command.options?.useSelected ?? true,
+      forceShowForm: command.options?.forceShowForm,
+      webSearchMode: command.options?.webSearch ? "always" : "off",
+      allowUploadFiles: command.options?.allowUploadFiles,
+      allowedProviders: command.model ? [command.model] : null,
+    }
+  );
 
 export default function CustomAICommands() {
   let [commands, setCommands] = useState(null);
@@ -41,6 +55,14 @@ export default function CustomAICommands() {
             <Action.SubmitForm
               title="Save"
               onSubmit={async (values) => {
+                if (values.shortcut && !stringToKeyboardShortcut(values.shortcut)) {
+                  await showToast(
+                    Toast.Style.Failure,
+                    "Invalid shortcut",
+                    "Use a modifier and one key, e.g. cmd+opt+n"
+                  );
+                  return;
+                }
                 command.name = values.name;
                 command.prompt = values.prompt;
                 command.shortcut = values.shortcut.toLowerCase();
@@ -191,22 +213,6 @@ export default function CustomAICommands() {
       }
     }
     return children;
-  };
-
-  const RunCommand = (props) => {
-    const command = props.command;
-    return useGPT(
-      {},
-      {
-        showFormText: "Input",
-        processPrompt: command.processPromptFunction(),
-        useSelected: command.options?.useSelected ?? true,
-        forceShowForm: command.options?.forceShowForm,
-        webSearchMode: command.options?.webSearch ? "always" : "off",
-        allowUploadFiles: command.options?.allowUploadFiles,
-        allowedProviders: command.model ? [command.model] : null,
-      }
-    );
   };
 
   // Memoized items

@@ -4,7 +4,7 @@ set -e  # exit on any error
 if ! command -v git &> /dev/null
 then
     echo "git could not be found! Please install git and try again." 1>&2
-    exit
+    exit 1
 fi
 
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"  # important to use npm executable
@@ -46,7 +46,7 @@ cd source_code
 echo "Installing dependencies via npm..."
 
 # install dependencies
-$NPM ci --production
+$NPM ci --omit=dev
 
 echo "DEV"
 
@@ -56,10 +56,11 @@ sleep 0.5
 # then kill after 60 seconds timeout
 
 $NPM run dev &
+dev_pid=$!
 sleep 60
-kill $!
-# also kill the ray process if it's still running
-killall ray
+# stop only the processes started here, not any other development server
+pkill -P "$dev_pid" || true
+kill "$dev_pid" || true
 
 echo "DONE"
 
