@@ -207,3 +207,55 @@ test("importing rejects data that is not a chat", () => {
   assert.throws(() => m.importChat('{"name": "x"}'), /not an exported chat/);
   assert.throws(() => m.importChat("nonsense"));
 });
+
+test("chats saved by the previous version still open and continue", async () => {
+  const old = {
+    name: "Old chat",
+    creationDate: "2025-12-01T10:00:00.000Z",
+    id: "1764583200000",
+    provider: "Nexra_gpt-4o",
+    options: { creativity: "0.7", webSearch: "off" },
+    systemPrompt: "Be brief",
+    messages: [
+      {
+        first: { role: "user", content: "old question" },
+        second: { role: "assistant", content: "old answer" },
+        creationDate: "2025-12-01T10:00:00.000Z",
+        id: 1764583200001,
+        finished: true,
+        visible: true,
+        files: [{ path: "/gone/report.txt", content: "---\nFile: /gone/report.txt\n\nREPORT", mtime: 1 }],
+        metadata: { elapsed: 1, chars: 10, charPerSec: "10.0" },
+      },
+      {
+        first: { role: "user", content: "Be brief" },
+        second: { role: "assistant", content: "Understood." },
+        creationDate: "2025-12-01T10:00:00.000Z",
+        id: 1764583200000,
+        finished: false,
+        visible: false,
+      },
+    ],
+    draft: "",
+  };
+  state.storage.set(`AIChat_${old.id}`, JSON.stringify(old));
+  state.storage.set(
+    "chatData",
+    JSON.stringify({ currentChat: old.id, chats: [{ id: old.id, name: old.name, creationDate: old.creationDate }] })
+  );
+  state.preferences = {};
+  const reopened = m.createChatStore(m.createRepository());
+  await reopened.load();
+
+  const chat = reopened.getSnapshot().chat;
+  assert.equal(chat.name, "Old chat");
+  assert.equal(chat.provider, provider);
+  assert.equal(answer(chat).error, undefined);
+
+  reply = (_, res) => sendSSE(res, [delta("new answer")]);
+  await m.sendMessage(reopened, old.id, { text: "new question" });
+  assert.deepEqual(
+    server.requests.at(-1).body.messages.map((x) => x.content),
+    ["Be brief", "Understood.", "---\nFile: /gone/report.txt\n\nREPORT\n\nold question", "old answer", "new question"]
+  );
+});
