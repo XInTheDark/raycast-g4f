@@ -1,4 +1,5 @@
 import { Storage } from "../api/storage.js";
+import { renameProvider } from "../api/data/retired_providers.js";
 
 export class AIPreset {
   constructor({
@@ -20,7 +21,7 @@ export class AIPreset {
 
 export const getAIPresets = async () => {
   const retrieved = await Storage.read("AIPresets", "[]");
-  return JSON.parse(retrieved).map((x) => new AIPreset(x));
+  return JSON.parse(retrieved).map((x) => new AIPreset({ ...x, provider: renameProvider(x.provider) }));
 };
 
 export const setAIPresets = async (presets) => {

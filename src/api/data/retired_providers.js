@@ -22,3 +22,5 @@ export const isRetiredProvider = (key) =>
 export const RENAMED_PROVIDERS = {
   "Google Gemini_gemini-3-pro": "Google Gemini_gemini-3.1-pro",
 };
+
+export const renameProvider = (key) => RENAMED_PROVIDERS[key] ?? key;

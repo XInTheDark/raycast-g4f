@@ -3,15 +3,16 @@
 
 import { adjacentChatId } from "../helpers/chatList.js";
 import { Preferences } from "../api/preferences.js";
-import { isRetiredProvider } from "../api/data/retired_providers.js";
+import { isRetiredProvider, renameProvider } from "../api/data/retired_providers.js";
 import * as providers from "../api/providers.js";
 import * as chatIndex from "./chatIndex.js";
-import { createChat, markInterrupted } from "./model.js";
+import { createChat, markInterrupted, withUniqueIds } from "./model.js";
 import { createRuns } from "./runs.js";
 
 const replaceRetiredProvider = (chat) => {
-  if (!isRetiredProvider(chat.provider) || Preferences["hideDefaultProviders"]) return chat;
-  return { ...chat, provider: providers.get_provider_string(chat.provider) };
+  const provider = renameProvider(chat.provider);
+  if (!isRetiredProvider(provider) || Preferences["hideDefaultProviders"]) return { ...chat, provider };
+  return { ...chat, provider: providers.get_provider_string(provider) };
 };
 
 export const createChatStore = (repository) => {
@@ -39,7 +40,7 @@ export const createChatStore = (repository) => {
 
     const entry = state.index.chats.find((x) => x.id === id);
     const chat = stored
-      ? replaceRetiredProvider(markInterrupted(stored))
+      ? replaceRetiredProvider(markInterrupted(withUniqueIds(stored)))
       : { ...createChat({ name: entry?.name }), id };
     chats.set(id, chat);
     return chat;

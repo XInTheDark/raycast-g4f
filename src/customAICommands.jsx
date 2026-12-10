@@ -7,7 +7,7 @@ import useGPT from "./api/gpt.jsx";
 import { help_action } from "./helpers/helpPage.jsx";
 import { stringToKeyboardShortcut } from "#root/src/helpers/helper.js";
 
-import { ChatProvidersReact } from "#root/src/api/data/providers_react.jsx";
+import { ProviderItems } from "#root/src/api/data/providers_react.jsx";
 
 const RunCommand = ({ command }) =>
   useGPT(
@@ -108,7 +108,7 @@ export default function CustomAICommands() {
           defaultValue={command.model || ""}
         >
           <Form.Dropdown.Item title="Use Default Model" value="" />
-          {ChatProvidersReact()}
+          <ProviderItems selected={command.model} />
         </Form.Dropdown>
 
         {/* Options */}

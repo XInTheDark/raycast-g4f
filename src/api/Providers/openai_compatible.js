@@ -9,9 +9,8 @@ import { messages_to_json } from "#root/src/classes/message.js";
 export const COMPLETION_TIMEOUT = 120 * 1000;
 
 // POST a completion request, returning the response only if it succeeded.
-export const postCompletion = async (url, { headers, body, signal }) => {
-  const send = (payload) =>
-    fetch(url, { method: "POST", headers, body: JSON.stringify(payload), signal }, { timeout: COMPLETION_TIMEOUT });
+export const postCompletion = async (url, { headers, body, signal, timeout = COMPLETION_TIMEOUT }) => {
+  const send = (payload) => fetch(url, { method: "POST", headers, body: JSON.stringify(payload), signal }, { timeout });
 
   let response = await send(body);
   if (response.ok) return response;

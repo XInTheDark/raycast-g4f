@@ -64,7 +64,9 @@ export const CustomOpenAIProvider = {
     };
     const headers = { ...getHeaders(options.apiKey || apiData.apiKey, apiData.type), ...HEADERS };
 
-    const response = await postCompletion(getChatCompletionsURL(url, apiData.type), { headers, body, signal });
+    // No time limit: local and non-streaming models can be very slow. Stop still cancels.
+    const completionsURL = getChatCompletionsURL(url, apiData.type);
+    const response = await postCompletion(completionsURL, { headers, body, signal, timeout: 0 });
     const events = readSSE(response.body);
     yield* isAnthropic ? anthropicChunks(events) : openAIChunks(events);
   },

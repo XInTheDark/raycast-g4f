@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 
 import { init } from "../api/init.js";
 import * as providers from "../api/providers.js";
+import { Preferences } from "../api/preferences.js";
 import { generateResponse } from "../api/response.js";
 import { getFormattedWebResult, web_search_mode } from "../api/tools/web.jsx";
 import { Message } from "../classes/message.js";
@@ -18,9 +19,10 @@ const searchContext = async (prompt, info, webSearchMode) => {
   return wanted ? await getFormattedWebResult(prompt) : "";
 };
 
-const streamAnswer = async ({ info, content, files, webSearch, signal, onText }) => {
+const streamAnswer = async ({ info, content, files, webSearchMode, signal, onText }) => {
   const messages = [new Message({ role: "user", content, files })];
-  const options = webSearch === "off" ? {} : { webSearch };
+  // For models that search by themselves. A command's "auto" means: do as the preference says.
+  const options = { webSearch: webSearchMode === "auto" ? Preferences["webSearch"] : webSearchMode };
   let text = "";
   for await (const chunk of generateResponse(info, messages, options, { signal })) onText((text += chunk));
   return text;
@@ -61,7 +63,7 @@ export const useAIResponse = ({ commandId = "", allowedProviders = null, webSear
         info,
         content: text + webContext,
         files,
-        webSearch: webSearchMode,
+        webSearchMode,
         signal: controller.signal,
         onText: update,
       });

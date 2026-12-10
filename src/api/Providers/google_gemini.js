@@ -7,7 +7,7 @@ import fetch from "#root/src/api/fetch.js";
 import { httpError } from "#root/src/api/http_error.js";
 import { readSSE } from "#root/src/api/streams.js";
 import { Preferences } from "../preferences.js";
-import { getFilePath, readAttachment } from "#root/src/helpers/fileProcessor.js";
+import { getFilePath, readAttachment, unavailableNote } from "#root/src/helpers/fileProcessor.js";
 import { COMPLETION_TIMEOUT } from "./openai_compatible.js";
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -51,22 +51,34 @@ const fileToPart = async (file) => {
   return { inlineData: { mimeType, data: (await fs.readFile(filePath)).toString("base64") } };
 };
 
+// Like fileToPart, but a file further back in the chat that can't be sent becomes a note.
+const attachmentPart = async (file, { required, budget }) => {
+  try {
+    const part = await fileToPart(file);
+    const bytes = (part.inlineData?.data.length ?? 0) * 0.75;
+    if (bytes > budget.bytes) throw new Error("attached files are too large for Gemini (20 MB maximum)");
+    budget.bytes -= bytes;
+    return part;
+  } catch (error) {
+    if (required) throw error;
+    return { text: unavailableNote(file, error.message) };
+  }
+};
+
 export const toGeminiContents = async (chat) => {
   const contents = [];
-  let bytes = 0;
+  const budget = { bytes: MAX_INLINE_BYTES };
 
-  for (const message of chat) {
+  // Newest first, so that the size budget goes to the most recent files.
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const message = chat[i];
     const parts = [];
     for (const file of message.files ?? []) {
-      const part = await fileToPart(file);
-      bytes += (part.inlineData?.data.length ?? 0) * 0.75;
-      parts.push(part);
+      parts.push(await attachmentPart(file, { required: i === chat.length - 1, budget }));
     }
     if (message.content) parts.push({ text: message.content });
-    if (parts.length > 0) contents.push({ role: message.role === "user" ? "user" : "model", parts });
+    if (parts.length > 0) contents.unshift({ role: message.role === "user" ? "user" : "model", parts });
   }
-
-  if (bytes > MAX_INLINE_BYTES) throw new Error("Attached files are too large for Gemini (20 MB maximum)");
   return contents;
 };
 
@@ -117,7 +129,7 @@ const buildBody = (contents, options, tools) => ({
 
 // Tool sets to try, most capable first: some models reject the search tools.
 const toolSets = (options) => {
-  const search = ["auto", "balanced", "always"].includes(options.webSearch ?? Preferences["webSearch"]);
+  const search = ["auto", "balanced", "always"].includes(options.webSearch);
   const base = Preferences["codeInterpreter"] ? [{ codeExecution: {} }] : [];
   return search ? [[{ googleSearch: {} }, { urlContext: {} }, ...base], base] : [base];
 };

@@ -1,4 +1,5 @@
 import { Storage } from "../api/storage.js";
+import { renameProvider } from "../api/data/retired_providers.js";
 import { expandPlaceholders } from "./placeholders.js";
 
 export class CustomCommand {
@@ -21,7 +22,7 @@ export class CustomCommand {
 
 export const getCustomCommands = async () => {
   const retrieved = await Storage.read("customCommands", "[]");
-  return JSON.parse(retrieved).map((x) => new CustomCommand(x));
+  return JSON.parse(retrieved).map((x) => new CustomCommand({ ...x, model: renameProvider(x.model) }));
 };
 
 export const setCustomCommands = async (commands) => {

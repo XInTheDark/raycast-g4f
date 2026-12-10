@@ -13,6 +13,9 @@ export class Message {
   }
 }
 
+let lastId = 0;
+export const nextMessageId = () => (lastId = Math.max(Date.now(), lastId + 1));
+
 export class MessagePair {
   // The class is completely JSON-compatible: chats are stored and loaded as plain objects,
   // which are used as MessagePairs without conversion.
@@ -25,10 +28,11 @@ export class MessagePair {
     first = { role: "user", content: "" },
     second = { role: "assistant", content: "" },
     creationDate = new Date(),
-    id = new Date().getTime(),
+    id = nextMessageId(),
     finished = false,
     visible = true,
     files = [],
+    webContext = "",
   } = {}) {
     this.first = { role: "user", content: prompt };
     this.second = { role: "assistant", content: answer };
@@ -40,6 +44,8 @@ export class MessagePair {
     this.finished = finished;
     this.visible = visible;
     if (files && files.length > 0) this.files = files;
+    // Web search results, sent with the user's message but not shown as part of it.
+    if (webContext) this.webContext = webContext;
   }
 }
 
@@ -74,16 +80,13 @@ const imageParts = {
   anthropic: ({ mimeType, data }) => ({ type: "image", source: { type: "base64", media_type: mimeType, data } }),
 };
 
-const toWireMessage = async ({ role, content, files }, imageFormat) => {
+const toWireMessage = async ({ role, content, files }, imageFormat, required) => {
   if (!files?.length) return { role, content };
 
-  const { texts, images } = await renderAttachments(files);
+  const { texts, images } = await renderAttachments(files, { required, acceptsImages: !!imageFormat });
   const text = [...texts, content].filter(Boolean).join("\n\n");
   if (images.length === 0) return { role, content: text };
 
-  if (!imageFormat) {
-    throw new Error("This model can't read images. Use Google Gemini or a custom API with a vision model.");
-  }
   const textPart = text ? [{ type: "text", text }] : [];
   return { role, content: [...images.map(imageParts[imageFormat]), ...textPart] };
 };
@@ -91,7 +94,9 @@ const toWireMessage = async ({ role, content, files }, imageFormat) => {
 // Format an array of Messages (NOT pairs) into the JSON used by chat APIs, with the contents of
 // attached files included. `imageFormat` is "openai" or "anthropic" for APIs that accept images.
 export const messages_to_json = async (chat, { imageFormat = null } = {}) => {
-  return await Promise.all(chat.map((message) => toWireMessage(message, imageFormat)));
+  // The last message is the one being sent: its files are required.
+  const last = chat.length - 1;
+  return await Promise.all(chat.map((message, i) => toWireMessage(message, imageFormat, i === last)));
 };
 
 export const capitalize = (str) => {

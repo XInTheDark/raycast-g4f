@@ -1,7 +1,7 @@
 /// The AI Chat data model. All functions are pure and copy only what they change.
 /// A chat's `messages` are MessagePairs, newest first, with invisible system messages at the end.
 
-import { MessagePair } from "../classes/message.js";
+import { MessagePair, nextMessageId } from "../classes/message.js";
 import * as providers from "../api/providers.js";
 import { systemResponse, web_search_mode, webSystemPrompt } from "../api/tools/web.jsx";
 
@@ -94,6 +94,17 @@ export const importChat = (json) => {
     id: Date.now().toString(),
     provider: known ? data.provider : providers.default_provider_string("aiChat"),
     options: { creativity: "0.7", webSearch: "off", ...data.options },
-    messages: data.messages.map((x, i) => ({ visible: true, finished: true, id: Date.now() + i, ...x })),
+    messages: data.messages.map((x) => ({ visible: true, finished: true, id: nextMessageId(), ...x })),
   };
+};
+
+// Older versions could give two messages the same id, so that changing one changed both.
+export const withUniqueIds = (chat) => {
+  const seen = new Set();
+  const messages = chat.messages.map((x) => {
+    const message = seen.has(x.id) || x.id === undefined ? { ...x, id: nextMessageId() } : x;
+    seen.add(message.id);
+    return message;
+  });
+  return { ...chat, messages };
 };

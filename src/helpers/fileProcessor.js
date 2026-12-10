@@ -110,16 +110,27 @@ export const cacheAttachments = async (files = []) =>
     })
   );
 
-// Split attachments into text blocks and base64 images.
-export const renderAttachments = async (files) => {
+export const unavailableNote = (file, reason) =>
+  `[Attached file ${path.basename(getFilePath(file))} is not included: ${reason}]`;
+
+// Split attachments into text blocks and base64 images. A problem with a `required` file is an
+// error; otherwise (a file further back in a chat) it becomes a note, so the chat can continue.
+export const renderAttachments = async (files, { required = true, acceptsImages = true } = {}) => {
   const texts = [];
   const images = [];
 
   for (const file of files) {
     const filePath = getFilePath(file);
     const mimeType = imageMimeType(filePath);
-    if (mimeType) images.push({ mimeType, data: (await fs.readFile(filePath)).toString("base64") });
-    else texts.push((await readAttachment(file)).content);
+    try {
+      if (!mimeType) texts.push((await readAttachment(file)).content);
+      else if (!acceptsImages) {
+        throw new Error("This model can't read images. Use Google Gemini or a custom API with a vision model.");
+      } else images.push({ mimeType, data: (await fs.readFile(filePath)).toString("base64") });
+    } catch (error) {
+      if (required) throw error;
+      texts.push(unavailableNote(file, error.message));
+    }
   }
 
   return { texts, images };

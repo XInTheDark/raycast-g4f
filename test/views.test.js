@@ -173,6 +173,7 @@ describe("AI commands", () => {
     state.selectedText = "some text";
     const view = await render(m.Format, { arguments: {} });
     await until(() => view.all("Action.Paste").length === 1);
+    assert.equal(view.one("Action.CopyToClipboard").props.shortcut, "Copy");
     await until(() => /^```\nHello/.test(detail(view)));
     assert.equal(view.one("Action.Paste").props.content, "Hello `there`");
   });
@@ -217,14 +218,36 @@ test("images can be generated, regenerated and deleted", async () => {
   const image = () => view.all("List.Item.Detail")[0]?.props.markdown ?? "";
   await until(() => image().startsWith("![Image]("));
 
+  const first = image();
+  globalThis.imageFails = true;
   await view.run("onAction", "Action", { title: "Regenerate Image" });
-  await until(() => image().startsWith("![Image](") && view.all("List.Item").length === 1);
+  await until(() => view.all("List.Item").length === 2);
+  assert.ok(view.all("List.Item.Detail").some((x) => x.props.markdown === first));
+  globalThis.imageFails = false;
+
+  // Remove the failed attempt (newest first), then regenerate successfully.
+  await view.run("onAction", "Action", { title: "Delete Image" });
+  await until(() => view.all("List.Item").length === 1);
+  await view.run("onAction", "Action", { title: "Regenerate Image" });
+  await until(() => view.all("List.Item").length === 1 && image().startsWith("![Image](") && image() !== first);
 
   const create = await view.open("Create Image Chat");
   await create.run("onSubmit", "Action.SubmitForm", {}, { chatName: "Other", shape: "square" });
   await view.run("onAction", "Action", { title: "Previous Image Chat" });
   await view.run("onAction", "Action", { title: "Delete Image" });
   await until(() => view.all("List.EmptyView").length === 1);
+});
+
+test("Raycast AI can be switched on", async () => {
+  const view = await render(m.Preferences);
+  await until(() => view.all("List.Item", { title: "Raycast AI" }).length === 1);
+  const { target } = view
+    .one("List.Item", { title: "Raycast AI" })
+    .findAll((node) => node.type === "Action.Push")[0].props;
+
+  const form = await render(target.type, target.props);
+  await form.run("onSubmit", "Action.SubmitForm", {}, { enabled: true });
+  assert.equal(JSON.parse(state.storage.get("customAPIs"))["raycastAI://"].provider, "RaycastAI");
 });
 
 test("every preference screen opens", async () => {

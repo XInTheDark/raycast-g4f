@@ -55,3 +55,11 @@ export const ChatProvidersReact = () => {
     );
   }, [chat_providers_names]);
 };
+
+// Dropdown items that always include the saved choice, even if it is no longer available.
+export const ProviderItems = ({ selected }) => (
+  <>
+    {selected && !chat_providers_names[selected] && <Form.Dropdown.Item title="Unavailable model" value={selected} />}
+    {ChatProvidersReact()}
+  </>
+);

@@ -71,16 +71,17 @@ const usesExternalText = (nodes) =>
     (node) => typeof node !== "string" && (EXTERNAL.includes(literalName(node)) || usesExternalText(node.children))
   );
 
-const preview = (command) =>
-  command.length <= 1000
-    ? command
-    : `${command.slice(0, 600)}\n[... ${command.length - 900} characters ...]\n${command.slice(-300)}`;
+// The longest command that can be reviewed in full. Nothing may be hidden from the person approving it.
+const MAX_REVIEWABLE = 1000;
 
 const runShell = async (command, needsConfirmation) => {
   if (needsConfirmation) {
+    if (command.length > MAX_REVIEWABLE) {
+      throw new Error(`The shell command is too long to review (${command.length} characters). Use less text.`);
+    }
     const confirmed = await confirmAlert({
       title: "Run this shell command?",
-      message: preview(command),
+      message: command,
       primaryAction: { title: "Run" },
     });
     if (!confirmed) throw new Error("The shell command was not run");

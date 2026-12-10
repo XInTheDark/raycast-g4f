@@ -18,10 +18,14 @@ const parse = (raw) => {
   }
 };
 
+// Repairs a chat whose JSON was cut off, dropping a message that was only partly written.
 const recover = async (raw) => {
-  const untruncate = (await import("untruncate-json")).default;
+  // The package nests its default export differently depending on how it is bundled.
+  const exported = (await import("untruncate-json")).default;
+  const untruncate = exported.default ?? exported;
   try {
-    return JSON.parse(untruncate(raw));
+    const chat = JSON.parse(untruncate(raw));
+    return { ...chat, messages: chat.messages.filter((x) => isValidChat({ name: "", messages: [x] })) };
   } catch {
     return null;
   }
@@ -48,19 +52,21 @@ const loadIndex = async () => {
 };
 
 // Returns the chat, or null if there is none. Unreadable data is backed up before being recovered.
-const readChat = async (id) => {
+const readChat = async (id, onDamaged) => {
   const raw = await Storage.read(chatKey(id));
   if (!raw) return null;
 
-  let chat = parse(raw);
-  if (!isValidChat(chat)) {
-    await Storage.write(backupKey(id), raw);
-    chat = await recover(raw);
-  }
-  return isValidChat(chat) ? chat : null;
+  const chat = parse(raw);
+  if (isValidChat(chat)) return chat;
+
+  await Storage.write(backupKey(id), raw);
+  const recovered = await recover(raw);
+  const usable = isValidChat(recovered) ? recovered : null;
+  onDamaged?.(usable);
+  return usable;
 };
 
-export const createRepository = ({ saveDelay = 3000 } = {}) => {
+export const createRepository = ({ saveDelay = 3000, onDamaged } = {}) => {
   const pending = new Map(); // chat id -> { chat, timer }
 
   const write = async (id) => {
@@ -81,7 +87,7 @@ export const createRepository = ({ saveDelay = 3000 } = {}) => {
   return {
     loadIndex,
     saveIndex: async (index) => await Storage.write(INDEX_KEY, JSON.stringify(index)),
-    loadChat: async (id) => pending.get(id)?.chat ?? (await readChat(id)),
+    loadChat: async (id) => pending.get(id)?.chat ?? (await readChat(id, onDamaged)),
 
     // Save soon. Later calls replace the data but don't postpone the write.
     save: (chat) => {

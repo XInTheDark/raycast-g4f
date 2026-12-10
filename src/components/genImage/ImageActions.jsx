@@ -14,6 +14,11 @@ const confirmDestructive = async (title, message, onConfirm) =>
   });
 
 const ImageEntryActions = ({ chat, message, update, generate }) => {
+  // The old image is only removed once there is a new one to take its place.
+  const regenerate = async () => {
+    if (!message.answer) update((data) => store.removeMessage(data, chat.id, message.id));
+    if ((await generate(chat.id, message.prompt)) && message.answer) await remove();
+  };
   const remove = async () => {
     update((data) => store.removeMessage(data, chat.id, message.id));
     await store.deleteImage(message.answer);
@@ -43,10 +48,7 @@ const ImageEntryActions = ({ chat, message, update, generate }) => {
       <Action
         icon={Icon.ArrowClockwise}
         title="Regenerate Image"
-        onAction={async () => {
-          await remove();
-          await generate(chat.id, message.prompt);
-        }}
+        onAction={regenerate}
         shortcut={{ modifiers: ["cmd", "shift"], key: "r" }}
       />
       <Action

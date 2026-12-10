@@ -1,7 +1,7 @@
 import { Form } from "@raycast/api";
 
 import * as providers from "../../api/providers.js";
-import { ChatProvidersReact } from "../../api/data/providers_react.jsx";
+import { ProviderItems } from "../../api/data/providers_react.jsx";
 import { web_search_mode } from "../../api/tools/web.jsx";
 import { current_datetime } from "../../helpers/helper.js";
 import { getPreset } from "../../helpers/presets.jsx";
@@ -44,7 +44,7 @@ export const ChatFields = ({ chat, presets }) => {
         title="Model"
         defaultValue={chat?.provider || providers.default_provider_string("aiChat")}
       >
-        {ChatProvidersReact()}
+        <ProviderItems selected={chat?.provider} />
       </Form.Dropdown>
 
       <Form.Dropdown

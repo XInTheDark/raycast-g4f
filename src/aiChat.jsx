@@ -14,17 +14,19 @@ import { getAIPresets } from "./helpers/presets.jsx";
 
 // The chat created by "Continue in Chat" in the AI commands.
 const chatFromCommand = ({ query, response, provider }) => {
-  const message = new MessagePair({ prompt: query.text, answer: response, finished: true, files: query.files });
-  message.webContext = query.webContext;
+  const { text: prompt, files, webContext } = query;
   return createChat({
     name: `From Quick AI at ${current_datetime()}`,
     provider: provider || undefined,
-    messages: [message],
+    messages: [new MessagePair({ prompt, files, webContext, answer: response, finished: true })],
   });
 };
 
+const onDamaged = async (recovered) =>
+  await showToast(Toast.Style.Failure, recovered ? "A damaged chat was repaired" : "A chat could not be read");
+
 const useChat = (launchContext) => {
-  const [store] = useState(() => createChatStore(createRepository()));
+  const [store] = useState(() => createChatStore(createRepository({ onDamaged })));
   const [presets, setPresets] = useState([]);
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
 

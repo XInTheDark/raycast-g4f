@@ -8,7 +8,7 @@ import { pairs_to_messages } from "#root/src/classes/message.js";
  * @param {Object} info - Provider info object (contains provider, model, etc.)
  * @param {Array} chat - Array of messages
  * @param {Object} options - Overrides for the options in `info`
- * @param {AbortSignal} [signal] - Stops generation and cancels the request
+ * @param {{ signal?: AbortSignal }} [extra] - the signal stops generation and cancels the request
  * @returns {AsyncGenerator<string>}
  */
 export const generateResponse = async function* (info, chat, options = {}, { signal } = {}) {

@@ -13,7 +13,8 @@ const toMarkdown = ({ response, error, isLoading }, plainText) => {
 
 // Copy and paste use the response itself, not its rendering.
 const OutputActions = ({ response, allowPaste }) => {
-  const paste = <Action.Paste content={response} shortcut={allowPaste ? undefined : Keyboard.Shortcut.Common.Paste} />;
+  const shortcut = allowPaste ? undefined : { modifiers: ["cmd", "shift"], key: "v" };
+  const paste = <Action.Paste content={response} shortcut={shortcut} />;
   return (
     <>
       {allowPaste && paste}

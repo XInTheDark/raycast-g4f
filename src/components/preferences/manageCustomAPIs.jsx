@@ -260,12 +260,11 @@ export const ManageRaycastAIAPI = () => {
               const url = "raycastAI://";
               let entry;
               if (values.enabled) {
-                const { RaycastAIModels } = await import("#root/src/api/Providers/special/raycast_ai.js");
+                // Its models are read from the installed Raycast version when the extension starts.
                 entry = {
                   name: "Raycast AI",
                   provider: "RaycastAI",
                   url: url,
-                  models: RaycastAIModels,
                 };
               } else {
                 entry = null;

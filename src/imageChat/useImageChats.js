@@ -37,6 +37,7 @@ const generate = async (update, latest, chatId, prompt) => {
 
     update((data) => store.patchMessage(data, chatId, messageId, { answer: filePath, finished: true }));
     await showToast(Toast.Style.Success, "Image generated");
+    return true;
   } catch (e) {
     console.log(e);
     update((data) => store.patchMessage(data, chatId, messageId, { error: e.message, finished: true }));

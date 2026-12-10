@@ -5,7 +5,7 @@
 
 import { Preferences } from "./preferences.js";
 import { providers, providers_info, native_search_providers, DEFAULT_PROVIDER } from "./data/providers_info.js";
-import { isRetiredProvider, RENAMED_PROVIDERS } from "./data/retired_providers.js";
+import { isRetiredProvider, renameProvider } from "./data/retired_providers.js";
 export * from "./data/providers_info.js";
 
 // Initialise providers function
@@ -32,7 +32,7 @@ export const additional_provider_options = (chatOptions) => {
 // (e.g. a deleted custom API) is an error: silently sending a private chat elsewhere would be wrong.
 export const get_provider_string = (providerString) => {
   const stored = providerString || Preferences["defaultProvider"];
-  const requested = RENAMED_PROVIDERS[stored] ?? stored;
+  const requested = renameProvider(stored);
   if (providers_info[requested]) return requested;
 
   if (isRetiredProvider(requested) && !Preferences["hideDefaultProviders"]) {

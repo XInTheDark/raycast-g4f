@@ -28,4 +28,7 @@ export const List = component("List");
 const names = new Proxy({}, { get: (_, key) => key });
 export const Icon = names;
 export const Color = names;
-export const Keyboard = { Shortcut: { Common: new Proxy({}, { get: (_, key) => key }) } };
+// Only the shortcuts that exist in the real API.
+const SHORTCUTS =
+  "Copy CopyDeeplink CopyName CopyPath Save Duplicate Edit MoveDown MoveUp New Open OpenWith Pin Refresh";
+export const Keyboard = { Shortcut: { Common: Object.fromEntries(SHORTCUTS.split(" ").map((key) => [key, key])) } };

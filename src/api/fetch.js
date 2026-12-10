@@ -1,13 +1,20 @@
 /// The fetch function used across the extension: undici with proxy, timeout and cancellation support.
 
-import { fetch as undiciFetch, ProxyAgent } from "undici";
+import { Agent, fetch as undiciFetch, ProxyAgent } from "undici";
 import { Preferences } from "./preferences.js";
 
-const proxyAgents = new Map();
+const dispatchers = new Map();
 
-const getProxyAgent = (proxy) => {
-  if (!proxyAgents.has(proxy)) proxyAgents.set(proxy, new ProxyAgent(proxy));
-  return proxyAgents.get(proxy);
+// undici has time limits of its own, which have to be lifted when there should be none.
+const getDispatcher = (proxy, unlimited) => {
+  if (!proxy && !unlimited) return undefined;
+
+  const key = `${proxy}|${unlimited}`;
+  if (!dispatchers.has(key)) {
+    const limits = unlimited ? { headersTimeout: 0, bodyTimeout: 0 } : {};
+    dispatchers.set(key, proxy ? new ProxyAgent({ uri: proxy, ...limits }) : new Agent(limits));
+  }
+  return dispatchers.get(key);
 };
 
 /**
@@ -30,7 +37,7 @@ export default async function fetch(url, options = {}, { proxy, timeout } = {}) 
   if (Preferences["devMode"]) console.log(`${options.method || "GET"} ${new URL(url).origin}`);
 
   try {
-    return await undiciFetch(url, { ...options, signal, ...(proxy && { dispatcher: getProxyAgent(proxy) }) });
+    return await undiciFetch(url, { ...options, signal, dispatcher: getDispatcher(proxy, timeout === 0) });
   } finally {
     clearTimeout(timer);
   }

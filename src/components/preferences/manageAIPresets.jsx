@@ -5,7 +5,7 @@ import { help_action } from "../../helpers/helpPage.jsx";
 import { AIPreset, getAIPresets, getSubtitle, setAIPresets } from "../../helpers/presets.jsx";
 
 import * as providers from "../../api/providers.js";
-import { ChatProvidersReact } from "../../api/data/providers_react.jsx";
+import { ProviderItems } from "../../api/data/providers_react.jsx";
 import { Preferences } from "../../api/preferences.js";
 
 export const ManageAIPresets = () => {
@@ -81,7 +81,7 @@ export const ManageAIPresets = () => {
         <Form.TextField id="name" title="Name" defaultValue={preset.name} />
         <Form.Description title="Model" text="The provider and model used for this chat." />
         <Form.Dropdown id="provider" defaultValue={preset.provider}>
-          {ChatProvidersReact()}
+          <ProviderItems selected={preset.provider} />
         </Form.Dropdown>
 
         <Form.Description title="Web Search" text="Allow GPT to search the web for information." />
