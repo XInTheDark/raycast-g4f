@@ -48,7 +48,8 @@ export const ManageAIPresets = () => {
               title="Save"
               onSubmit={async (values) => {
                 // Ensure no empty/duplicate names
-                if (preset.name === "") {
+                values.name = values.name.trim();
+                if (values.name === "") {
                   await showToast(Toast.Style.Failure, "Preset name cannot be empty");
                   return;
                 }
@@ -64,12 +65,12 @@ export const ManageAIPresets = () => {
                 preset.systemPrompt = values.systemPrompt;
                 preset.isDefault = values.isDefault;
 
-                if (newPreset) {
-                  setPresets([...presets, preset]);
-                } else {
-                  const newPresets = presets.map((x, i) => (i === idx ? preset : x));
-                  setPresets(newPresets);
+                const newPresets = newPreset ? [...presets, preset] : presets.map((x, i) => (i === idx ? preset : x));
+                // Only one preset can be the default.
+                if (preset.isDefault) {
+                  for (const other of newPresets) other.isDefault = other === preset;
                 }
+                setPresets(newPresets);
                 pop();
               }}
             />

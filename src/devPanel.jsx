@@ -5,9 +5,7 @@ import { Preferences } from "#root/src/api/preferences.js";
 import { updatePreferences } from "#root/src/helpers/preferences_helper.js";
 import { init } from "#root/src/api/init.js";
 import { plainTextMarkdown } from "#root/src/helpers/markdown.js";
-
-// Initialize necessary modules
-init();
+import { useEffect } from "react";
 
 // Reusable component for showing an item's value
 const ShowItemDetail = ({ itemKey, itemValue }) => {
@@ -99,6 +97,10 @@ const ShowItemForm = ({ title, onSubmit, keyLabel = "Key" }) => {
 
 // Main Dev Panel Component
 export default function DevPanel() {
+  useEffect(() => {
+    init();
+  }, []);
+
   return (
     <List>
       <List.Item

@@ -1,4 +1,4 @@
-import { CustomOpenAIProvider, getModels } from "../../api/Providers/special/custom_openai.js";
+import { getModels } from "../../api/Providers/special/custom_openai.js";
 import { getCustomAPIInfo, updateCustomAPIInfo } from "#root/src/api/providers_custom.js";
 
 import { help_action } from "../../helpers/helpPage.jsx";
@@ -25,6 +25,12 @@ const EditAPIConfig = ({ customAPIData, setCustomAPIData, url }) => {
             onSubmit={async (values) => {
               await showToast(Toast.Style.Animated, "Saving");
 
+              values.url = values.url.trim();
+              if (!/^https?:\/\//.test(values.url)) {
+                await showToast(Toast.Style.Failure, "The base URL must start with http:// or https://");
+                return;
+              }
+
               try {
                 values.config = JSON.parse(values.config);
                 values.models_config = JSON.parse(values.models_config);
@@ -34,7 +40,10 @@ const EditAPIConfig = ({ customAPIData, setCustomAPIData, url }) => {
               }
 
               if (manualSetModels) {
-                values.models = values.manualModels.split(",").map((x) => x.trim());
+                values.models = values.manualModels
+                  .split(",")
+                  .map((x) => x.trim())
+                  .filter(Boolean);
               } else if (values.refreshModels || values.url !== url || (APIData.models || []).length === 0) {
                 // load models
                 let models;
@@ -42,7 +51,7 @@ const EditAPIConfig = ({ customAPIData, setCustomAPIData, url }) => {
                   models = await getModels(values.url, values.apiKey, values.type);
                 } catch (e) {
                   console.log(e);
-                  await showToast(Toast.Style.Failure, "Failed to fetch models");
+                  await showToast(Toast.Style.Failure, "Failed to fetch models", e.message);
                   return;
                 }
 
@@ -68,7 +77,7 @@ const EditAPIConfig = ({ customAPIData, setCustomAPIData, url }) => {
         defaultValue={APIData.url}
       />
       <Form.TextField id="name" title="API Name" defaultValue={APIData.name} />
-      <Form.TextField id="apiKey" title="API Key" defaultValue={APIData.apiKey} />
+      <Form.PasswordField id="apiKey" title="API Key" defaultValue={APIData.apiKey} />
 
       <Form.Dropdown id="type" title="Type" defaultValue={APIData.type}>
         <Form.Dropdown.Item title="OpenAI" value="OpenAI" />
@@ -131,77 +140,80 @@ export const ManageCustomAPIs = () => {
     })();
   }, [customAPIData]);
 
-  return customAPIData ? (
-    Object.keys(customAPIData).length > 0 ? (
-      <List>
-        {Object.entries(customAPIData).map(([url, data]) =>
-          !data || (data.provider && data.provider !== CustomOpenAIProvider) ? null : ( // Skip if not a custom OpenAI provider
-            <List.Item
-              title={data.name || url}
-              accessories={data.name ? [{ tag: url }] : []}
-              key={url}
-              actions={
-                <ActionPanel>
-                  <Action.Push
-                    title="Edit"
-                    target={
-                      <EditAPIConfig customAPIData={customAPIData} setCustomAPIData={setCustomAPIData} url={url} />
-                    }
-                  />
-                  <Action.Push
-                    title="Add API"
-                    icon={Icon.PlusCircle}
-                    target={<EditAPIConfig customAPIData={customAPIData} setCustomAPIData={setCustomAPIData} url="" />}
-                    shortcut={{ modifiers: ["cmd"], key: "n" }}
-                  />
-                  <Action
-                    title="Delete API"
-                    style={Action.Style.Destructive}
-                    icon={Icon.Trash}
-                    onAction={async () => {
-                      await confirmAlert({
-                        title: "Are you sure?",
-                        message: "You cannot recover this API.",
-                        icon: Icon.Trash,
-                        primaryAction: {
-                          title: "Delete API Forever",
-                          style: Action.Style.Destructive,
-                          onAction: () => {
-                            const newData = { ...customAPIData };
-                            delete newData[url];
-                            setCustomAPIData(newData);
-                          },
-                        },
-                      });
-                    }}
-                    shortcut={{ modifiers: ["cmd", "shift"], key: "delete" }}
-                  />
-                  {help_action("customAPI")}
-                </ActionPanel>
-              }
-            />
-          )
-        )}
+  if (!customAPIData) {
+    return (
+      <List isLoading={true}>
+        <List.EmptyView />
       </List>
-    ) : (
-      <List actions={<ActionPanel>{help_action("localAPI")}</ActionPanel>}>
+    );
+  }
+
+  // Entries of other kinds (Raycast AI) are managed on their own screens.
+  const entries = Object.entries(customAPIData).filter(
+    ([, data]) => data && (!data.provider || data.provider === "CustomOpenAI")
+  );
+  const addAPI = (
+    <Action.Push
+      title="Add API"
+      icon={Icon.PlusCircle}
+      target={<EditAPIConfig customAPIData={customAPIData} setCustomAPIData={setCustomAPIData} url="" />}
+      shortcut={{ modifiers: ["cmd"], key: "n" }}
+    />
+  );
+  const deleteAPI = async (url) =>
+    await confirmAlert({
+      title: "Are you sure?",
+      message: "You cannot recover this API.",
+      icon: Icon.Trash,
+      primaryAction: {
+        title: "Delete API Forever",
+        style: Action.Style.Destructive,
+        onAction: () => {
+          const newData = { ...customAPIData };
+          delete newData[url];
+          setCustomAPIData(newData);
+        },
+      },
+    });
+
+  return (
+    <List>
+      {entries.map(([url, data]) => (
         <List.Item
-          title="Add custom API..."
+          title={data.name || url}
+          accessories={data.name ? [{ tag: url }] : []}
+          key={url}
           actions={
             <ActionPanel>
               <Action.Push
-                title="Add"
-                target={<EditAPIConfig customAPIData={customAPIData} setCustomAPIData={setCustomAPIData} url="" />}
+                title="Edit"
+                icon={Icon.Pencil}
+                target={<EditAPIConfig customAPIData={customAPIData} setCustomAPIData={setCustomAPIData} url={url} />}
+              />
+              {addAPI}
+              <Action
+                title="Delete API"
+                style={Action.Style.Destructive}
+                icon={Icon.Trash}
+                onAction={() => deleteAPI(url)}
+                shortcut={{ modifiers: ["cmd", "shift"], key: "delete" }}
               />
               {help_action("customAPI")}
             </ActionPanel>
           }
         />
-      </List>
-    )
-  ) : (
-    <List isLoading={true}>
-      <List.EmptyView />
+      ))}
+      {entries.length === 0 && (
+        <List.Item
+          title="Add custom API..."
+          actions={
+            <ActionPanel>
+              {addAPI}
+              {help_action("customAPI")}
+            </ActionPanel>
+          }
+        />
+      )}
     </List>
   );
 };
@@ -222,11 +234,11 @@ export const ManageGoogleGeminiAPI = () => {
       }
     >
       <Form.Description text="Configure the Google Gemini API." />
-      <Form.TextArea
+      <Form.PasswordField
         id="apiKeys"
         title="API Keys"
         info={
-          "Optional. Only used if Gemini provider is selected. Multiple keys are supported - separate them with commas."
+          "Free keys: aistudio.google.com/apikey. Only used by Google Gemini models. Separate multiple keys with commas."
         }
         defaultValue={Preferences["GeminiAPIKeys"]}
       />

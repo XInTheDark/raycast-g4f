@@ -3,7 +3,8 @@ import { OptionsComponent } from "#root/src/components/preferences/base/optionsC
 const aiFeaturesOptions = {
   webSearch: {
     title: "Web Search",
-    description: "Allow GPT to search the web for information.",
+    description:
+      "Allow GPT to search the web. Gemini searches itself; other models need the ddgs tool (pipx install ddgs).",
     type: "dropdown",
     data: [
       {
@@ -25,8 +26,8 @@ const aiFeaturesOptions = {
     ],
   },
   codeInterpreter: {
-    title: "Enable Code Interpreter (BETA)",
-    description: "Allows GPT to interpret and run Python code locally, based on your queries. Use at your own risk!",
+    title: "Enable Code Execution (Gemini)",
+    description: "Allows Gemini models to write and run Python code on Google's servers.",
     required: false,
     type: "checkbox",
   },
