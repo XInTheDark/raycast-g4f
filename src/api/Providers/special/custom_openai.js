@@ -53,7 +53,7 @@ export const CustomOpenAIProvider = {
     // Later entries win: API-wide config, then model-specific config.
     const { HEADERS, ...config } = { ...apiData.config, ...apiData.models_config?.[model] };
     const isAnthropic = apiData.type === "Anthropic";
-    const messages = messages_to_json(chat);
+    const messages = await messages_to_json(chat, { imageFormat: isAnthropic ? "anthropic" : "openai" });
 
     const body = {
       model,

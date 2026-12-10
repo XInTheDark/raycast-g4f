@@ -42,7 +42,7 @@ export const openAICompatibleProvider = ({ name, url, models }) => ({
   generate: async function* (chat, options, { signal } = {}) {
     const body = {
       model: options.model,
-      messages: messages_to_json(chat),
+      messages: await messages_to_json(chat),
       stream: true,
       ...(options.temperature !== undefined && { temperature: options.temperature }),
     };

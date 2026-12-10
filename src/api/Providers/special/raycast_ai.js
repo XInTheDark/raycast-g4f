@@ -1,5 +1,5 @@
 import { AI } from "@raycast/api";
-import { format_chat_to_prompt } from "#root/src/classes/message.js";
+import { format_chat_to_prompt, messages_to_json } from "#root/src/classes/message.js";
 
 // Models known to the installed Raycast version.
 export const getRaycastAIModels = () => Object.keys(AI.Model ?? {});
@@ -39,7 +39,8 @@ export const RaycastAIProvider = {
   generate: async function* (chat, options, { signal } = {}) {
     // Raycast's creativity ranges over [0, 2].
     const creativity = options.temperature === undefined ? 1.0 : Math.min(2, options.temperature * 2);
-    const answer = AI.ask(format_chat_to_prompt(chat), { model: AI.Model[options.model], creativity, signal });
+    const prompt = format_chat_to_prompt(await messages_to_json(chat));
+    const answer = AI.ask(prompt, { model: AI.Model[options.model], creativity, signal });
     yield* iterateAnswer(answer);
   },
 };

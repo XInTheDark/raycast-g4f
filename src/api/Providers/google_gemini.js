@@ -7,6 +7,7 @@ import fetch from "#root/src/api/fetch.js";
 import { httpError } from "#root/src/api/http_error.js";
 import { readSSE } from "#root/src/api/streams.js";
 import { Preferences } from "../preferences.js";
+import { getFilePath, readAttachment } from "#root/src/helpers/fileProcessor.js";
 import { COMPLETION_TIMEOUT } from "./openai_compatible.js";
 
 const API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -42,11 +43,12 @@ const MIME_TYPES = {
   ".3gp": "video/3gpp",
 };
 
+// Media that Gemini understands is sent as is; anything else is sent as extracted text.
 const fileToPart = async (file) => {
-  const filePath = typeof file === "string" ? file : file.path;
-  const mimeType = MIME_TYPES[path.extname(filePath).toLowerCase()] || "text/plain";
-  const data = (await fs.readFile(filePath)).toString("base64");
-  return { inlineData: { mimeType, data } };
+  const filePath = getFilePath(file);
+  const mimeType = MIME_TYPES[path.extname(filePath).toLowerCase()];
+  if (!mimeType) return { text: (await readAttachment(file)).content };
+  return { inlineData: { mimeType, data: (await fs.readFile(filePath)).toString("base64") } };
 };
 
 export const toGeminiContents = async (chat) => {
@@ -54,12 +56,13 @@ export const toGeminiContents = async (chat) => {
   let bytes = 0;
 
   for (const message of chat) {
-    const parts = message.content ? [{ text: message.content }] : [];
+    const parts = [];
     for (const file of message.files ?? []) {
       const part = await fileToPart(file);
-      bytes += part.inlineData.data.length * 0.75;
+      bytes += (part.inlineData?.data.length ?? 0) * 0.75;
       parts.push(part);
     }
+    if (message.content) parts.push({ text: message.content });
     if (parts.length > 0) contents.push({ role: message.role === "user" ? "user" : "model", parts });
   }
 
