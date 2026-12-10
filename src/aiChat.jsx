@@ -13,12 +13,15 @@ import { help_action_panel } from "./helpers/helpPage.jsx";
 import { getAIPresets } from "./helpers/presets.jsx";
 
 // The chat created by "Continue in Chat" in the AI commands.
-const chatFromCommand = ({ query, response, provider }) =>
-  createChat({
+const chatFromCommand = ({ query, response, provider }) => {
+  const message = new MessagePair({ prompt: query.text, answer: response, finished: true, files: query.files });
+  message.webContext = query.webContext;
+  return createChat({
     name: `From Quick AI at ${current_datetime()}`,
     provider: provider || undefined,
-    messages: [new MessagePair({ prompt: query.text, answer: response, finished: true, files: query.files })],
+    messages: [message],
   });
+};
 
 const useChat = (launchContext) => {
   const [store] = useState(() => createChatStore(createRepository()));

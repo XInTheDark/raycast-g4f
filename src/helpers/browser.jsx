@@ -5,6 +5,6 @@ export const getBrowserTab = async () => {
     return await BrowserExtension.getContent({ format: "markdown" });
   } catch (e) {
     console.log(e);
-    return "Error getting browser tab content.";
+    throw new Error("Could not read the browser tab. Is the Raycast browser extension installed?");
   }
 };

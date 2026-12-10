@@ -1,469 +1,100 @@
-import {
-  Action,
-  ActionPanel,
-  confirmAlert,
-  Detail,
-  Form,
-  Icon,
-  Keyboard,
-  launchCommand,
-  LaunchType,
-  popToRoot,
-  showToast,
-  Toast,
-} from "@raycast/api";
-import { useEffect, useState } from "react";
+import { popToRoot, showToast, Toast } from "@raycast/api";
+import { useEffect, useRef, useState } from "react";
 
-import { getSelectedText } from "#root/src/helpers/accessibility.jsx";
+import { InputForm } from "../aiCommand/InputForm.jsx";
+import { applyDefaultLanguage, buildPrimaryQuery, canRunImmediately } from "../aiCommand/prompt.js";
+import { ResponseView } from "../aiCommand/ResponseView.jsx";
+import { useAIResponse } from "../aiCommand/useAIResponse.js";
+import { getSelectedText } from "../helpers/accessibility.jsx";
+import { init } from "./init.js";
 
-import * as providers from "./providers.js";
-import { generateResponse, generateChatResponse, generateChatResponseSync } from "./response.js";
+const readSelection = async () => {
+  try {
+    const selected = await getSelectedText();
+    return selected?.trim() ? selected : null;
+  } catch (e) {
+    console.log(e);
+    return null;
+  }
+};
 
-import throttle, { AIChatDelayFunction } from "#root/src/helpers/throttle.js";
-
-import { help_action } from "../helpers/helpPage.jsx";
-import { PasteAction } from "../components/actions/pasteAction.jsx";
-import { autoCheckForUpdates } from "../helpers/update.jsx";
-
-import { init } from "../api/init.js";
-import { Message } from "../classes/message.js";
-import { Preferences } from "./preferences.js";
-
-import { plainTextMarkdown } from "../helpers/markdown.js";
-import { getFormattedWebResult, systemResponse, web_search_mode, webSystemPrompt } from "./tools/web";
-
-let generationStatus = { stop: false, loading: false };
-let get_status = () => generationStatus.stop;
-
-export default (
-  props,
-  {
-    commandId = "",
-    context = undefined,
+// The component behind every AI command. The parameters:
+// - props: the command's launch props; the query comes from `arguments.query` or the fallback text.
+// - commandId: used to look up the model configured for the command.
+// - context: instructions put before the input, e.g. "Summarize the given content."
+// - allowPaste: make "Paste" the primary action.
+// - useSelected: use the selected text as input.
+// - requireQuery: the selected text is not enough; a query is needed too.
+// - showFormText: title of the input field. Without it, a command that lacks input just fails.
+// - forceShowForm: always show the form, filled with the input found so far.
+// - otherReactComponents: extra form fields; their values are passed to processPrompt.
+// - processPrompt: builds the prompt from { context, query, selected, values }.
+// - allowUploadFiles / defaultFiles: files the user can add, and files always included.
+// - useDefaultLanguage: ask for an answer in the default language.
+// - webSearchMode: "always", "auto" (follow the preference) or "off".
+// - displayPlainText: show the response without markdown formatting.
+// - allowedProviders: provider strings the command is restricted to.
+export default (props, params = {}) => {
+  const {
+    context,
     allowPaste = false,
     useSelected = false,
-    requireQuery = false,
     showFormText = "",
-    forceShowForm = false,
     otherReactComponents = [],
     processPrompt = null,
     allowUploadFiles = false,
     defaultFiles = [],
     useDefaultLanguage = false,
-    webSearchMode = "off",
     displayPlainText = false,
-    allowedProviders = null,
-  } = {}
-) => {
-  // The parameters are documented here:
-  // - commandId: The command ID, which is used to identify the command.
-  // - props: We mostly use this parameter for the query value, which is obtained using props.arguments.query.
-  // For example, the `Ask AI` command shows a "Query" box when the user types the command.
-  // - context: A string to be added before the query value. This is usually a default prompt specific to each command.
-  // For example, the `Summary` command has a context of "Summarize the given text."
-  // - allowPaste: A boolean to allow pasting the response to the clipboard.
-  // - useSelected: A boolean to use the selected text as the query. If we fail to get selected text,
-  // either of the three following scenarios will happen depending on the query value and showFormText parameter:
-  //    a. If query is provided, we will get response based on the query value.
-  //    b. If showFormText string is provided, a Form will be shown with the showFormText parameter as the field title.
-  //    c. If showFormText is not provided, an error will be shown and the command quits.
-  // - requireQuery: A boolean to require a query, separate from selected text. Explanation:
-  // By default, the selected text is taken to be the query. For example, the `Continue`, `Fix Code`... commands.
-  // But other commands, like `Ask About Selected Text`, may want to use a query in addition to the selected text.
-  // - showFormText: A string to be shown as the field title in the Form. If true, either of the three following
-  // scenarios will happen depending on the query value and useSelected parameter:
-  //    a. If useSelected is true, see useSelected documentation above.
-  //    b. If useSelected is false, and query is provided, we will get response based on the query value.
-  //    c. If useSelected is false, and query is not provided, a Form will be shown with the showFormText parameter as the field title.
-  // - forceShowForm: Even if selected text is available, still show the form. In this case the default value
-  // for the first field in the form will be the selected text. For example, `Translate` command has this set to true
-  // because the user needs to select the target language in the form.
-  // - otherReactComponents: An array of additional React components to be shown in the Form.
-  // For example, `Translate` command has a dropdown to select the target language.
-  // - processPrompt: A function to be called to get the final prompt. The usage is
-  // processPrompt({context: context, query: query, selected: selected, values: otherReactComponents.values - if any}).
-  // Both async and non-async functions are supported - in particular, we just always `await` the function.
-  // - allowUploadFiles: A boolean to allow uploading files in the Form. If true, a file upload field will be shown.
-  // - defaultFiles: Files to always include in the prompt. This is an array of file paths.
-  // - useDefaultLanguage: A boolean to use the default language. If true, the default language will be used in the response.
-  // - webSearchMode: A string to allow web search. If "always", we will always search.
-  // Otherwise, if "auto", the extension preferences are followed.
-  // - displayPlainText: A boolean to display the response as plain text. If true, we attempt to convert the markdown to plain text.
-  // - allowedProviders: An array of allowed provider strings. If provided, only the providers in the array will be used.
+  } = params;
+  const argQuery = props.arguments?.query || props.fallbackText || "";
 
-  /// Init
-  const Pages = {
-    Form: 0,
-    Detail: 1,
-  };
-  const [page, setPage] = useState(Pages.Detail);
-  const [markdown, _setMarkdown] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
-  const [selectedState, setSelected] = useState(null);
-  const [lastQuery, setLastQuery] = useState({ text: "", files: [] });
-  const [lastResponse, setLastResponse] = useState("");
-  const [providerString, setProviderString] = useState(""); // global variable since it may be used outside the main function
+  const ai = useAIResponse(params);
+  const [page, setPage] = useState("response");
+  const [input, setInput] = useState({ message: "", files: [] });
+  const selected = useRef(null);
+  const started = useRef(false);
 
-  const setMarkdown = (text) => {
-    if (displayPlainText) {
-      _setMarkdown(plainTextMarkdown(text));
-    } else {
-      _setMarkdown(text);
-    }
+  const send = async (query, { values = {}, files = [] } = {}) => {
+    const prompt = async () => {
+      const text = processPrompt ? await processPrompt({ context, query, selected: selected.current, values }) : query;
+      return useDefaultLanguage ? applyDefaultLanguage(text) : text;
+    };
+    setPage("response");
+    await ai.run({ prompt, files: [...defaultFiles, ...files] });
   };
 
-  // Init parameters
-  let { query: argQuery } = props.arguments ?? {};
-  if (!argQuery) argQuery = props.fallbackText ?? "";
-
-  // Input parameters: query - string, files - array of strings (file paths).
-  const getResponse = async (query, { regenerate = false, files = [] } = {}) => {
-    // This is a workaround for multiple generation calls - see the comment above the useEffect.
-    if (generationStatus.loading) return;
-    generationStatus.loading = true;
-    console.log("getResponse called");
-
-    // load provider and model
+  const start = async () => {
     await init();
-    let info, options;
-    try {
-      let providerString = providers.default_provider_string(commandId);
-      if (allowedProviders && allowedProviders.length > 0 && !allowedProviders.includes(providerString)) {
-        providerString = allowedProviders[0];
-      }
-      setProviderString(providerString);
-      info = providers.get_provider_info(providerString);
+    if (useSelected) selected.current = await readSelection();
+    const primary = buildPrimaryQuery({ context, selected: selected.current, argQuery });
 
-      // additional options
-      options = providers.get_options_from_info(info);
-    } catch (e) {
-      console.log(e);
-      await showToast({
-        style: Toast.Style.Failure,
-        title: "Failed to load provider",
-      });
-      return;
+    if (canRunImmediately({ ...params, selected: selected.current, argQuery })) return await send(primary);
+    if (showFormText) {
+      setInput((previous) => ({ ...previous, message: primary ? `${primary}\n\n` : "" }));
+      return setPage("form");
     }
-
-    let messages = [];
-
-    // Modify the query before sending it to the API
-    if (!regenerate) {
-      // handle processPrompt
-      if (processPrompt) {
-        // The 'values' parameter is tricky. When calling getResponse directly (not from form submission),
-        // there are no form values. We pass an empty object. processPrompt should handle missing values.
-        query = await processPrompt({ context: context, query: query, selected: selectedState, values: {} }); // Pass selectedState and empty values
-      }
-
-      // handle files: we combine files (files that the user uploads)
-      // with defaultFiles (files that are passed as a parameter and are always included)
-      files = [...defaultFiles, ...files];
-
-      // handle default language
-      if (useDefaultLanguage) {
-        let defaultLanguage = Preferences["defaultLanguage"];
-        if (defaultLanguage !== "English") {
-          query = `The default language is ${defaultLanguage}. Respond in this language.\n\n${query}`;
-        }
-      }
-
-      // handle web search
-      if (webSearchMode === "always" || (webSearchMode === "auto" && web_search_mode("gpt", info.provider))) {
-        // push system prompt
-        messages = [
-          new Message({ role: "user", content: webSystemPrompt }),
-          new Message({ role: "assistant", content: systemResponse }),
-          ...messages,
-        ];
-
-        // get web search results
-        let webResults = await getFormattedWebResult(query);
-        query = query + webResults;
-      }
-    }
-
-    setLastQuery({ text: query, files: files });
-    setPage(Pages.Detail);
-
-    await showToast({
-      style: Toast.Style.Animated,
-      title: "Response loading",
-    });
-
-    try {
-      console.log(query);
-      messages = [...messages, new Message({ role: "user", content: query, files: files })];
-
-      // generate response
-      let response = "";
-      let elapsed = 0.001,
-        chars,
-        charPerSec;
-      let start = Date.now();
-
-      let loadingToast = await showToast(Toast.Style.Animated, "Response loading");
-      generationStatus.stop = false;
-
-      const _handler = (new_message) => {
-        response = new_message;
-        setMarkdown(response);
-        setLastResponse(response);
-
-        elapsed = (Date.now() - start) / 1000;
-        chars = response.length;
-        charPerSec = (chars / elapsed).toFixed(1);
-        loadingToast.message = `${chars} chars (${charPerSec} / sec) | ${elapsed.toFixed(1)} sec`;
-      };
-
-      const handler = throttle(_handler, { delay: 30, delayFunction: AIChatDelayFunction() });
-
-      await streamToHandler((signal) => generateResponse(info, messages, options, { signal }), handler, get_status);
-
-      handler.flush();
-      setLastResponse(response);
-
-      await showToast({
-        style: Toast.Style.Success,
-        title: "Response finished",
-        message: `${chars} chars (${charPerSec} / sec) | ${elapsed.toFixed(1)} sec`,
-      });
-
-      // functions that run periodically
-      await autoCheckForUpdates();
-    } catch (e) {
-      console.log(e);
-      setMarkdown(
-        "## Could not access GPT.\n\nPlease try another prompt, and if it still does not work, try switching to another provider. Please create an issue on GitHub."
-      );
-      await showToast({
-        style: Toast.Style.Failure,
-        title: "Response failed",
-      });
-    }
-
-    setIsLoading(false);
-    generationStatus.loading = false;
+    await popToRoot();
+    await showToast(Toast.Style.Failure, useSelected ? "Could not get selected text" : "No query provided");
   };
-
-  // Init variables for Pages.Form
-  let [input, setInput] = useState({
-    message: "",
-    files: [],
-  });
-  let [primaryQuery, setPrimaryQuery] = useState("");
 
   useEffect(() => {
-    (async () => {
-      let selected = null;
-      if (useSelected) {
-        try {
-          selected = await getSelectedText();
-        } catch (e) {
-          console.log(e);
-        }
-        if (selected && !selected.trim()) selected = null;
-        console.log("Selected text:", selected);
-        setSelected(selected);
-      }
-
-      // Prevent double generation if already loading
-      // This check should happen regardless of whether selected text was fetched successfully or not.
-      // If the effect runs twice, this check helps prevent double generation.
-      if (generationStatus.loading) return;
-
-      // Calculate primary query based on context, selected text and args
-      const initPrimaryQuery = () => {
-        let m = "";
-        if (context) m += `${context}\n\n`;
-        if (selected) m += `${selected}\n\n`;
-        if (argQuery) m += `${argQuery}\n\n`;
-        return m;
-      };
-      primaryQuery = initPrimaryQuery();
-      setPrimaryQuery(primaryQuery);
-
-      // 4. Handle forced form display
-      if (forceShowForm) {
-        setInput((prevInput) => ({ ...prevInput, message: primaryQuery }));
-        setPage(Pages.Form);
-        setIsLoading(false);
-        return;
-      }
-
-      // 5. Decide whether to call API directly or show the form based on available inputs & flags
-      let callAPI = false;
-      if (useSelected && selected) {
-        if (!requireQuery) callAPI = true; // Selected text is enough
-        else if (argQuery) callAPI = true; // Selected text + argQuery needed and present
-      } else if (argQuery) {
-        callAPI = true;
-      }
-
-      // 6. Execute action: Call API or show form/error
-      if (callAPI) {
-        await getResponse(primaryQuery);
-      } else {
-        if (showFormText) {
-          setInput((prevInput) => ({ ...prevInput, message: primaryQuery }));
-          setPage(Pages.Form);
-          setIsLoading(false);
-        } else {
-          // Error: Missing required input (selected/argQuery) and form not allowed
-          const errorTitle = useSelected ? "Could not get selected text" : "No query provided";
-          await popToRoot();
-          await showToast({ style: Toast.Style.Failure, title: errorTitle });
-        }
-      }
-    })();
+    // Effects can run twice; the command must only start once.
+    if (started.current) return;
+    started.current = true;
+    start().catch(async (e) => {
+      console.log(e);
+      await showToast(Toast.Style.Failure, "Could not run the command", e.message);
+    });
   }, []);
 
-  return page === Pages.Detail ? (
-    <Detail
-      actions={
-        <ActionPanel>
-          {/* Copy/Paste Actions
-            We put paste on top or below depending on allowPaste */}
-          {allowPaste && <Action.Paste content={markdown} />}
-          <Action.CopyToClipboard shortcut={Keyboard.Shortcut.Common.Copy} content={markdown} />
-          {!allowPaste && <Action.Paste content={markdown} shortcut={{ modifiers: ["cmd", "shift"], key: "v" }} />}
+  if (page === "response") return <ResponseView ai={ai} allowPaste={allowPaste} plainText={displayPlainText} />;
 
-          {/* Actions */}
-          {(lastQuery.text || lastQuery.files?.length > 0) && (
-            <Action
-              title="Continue in Chat"
-              icon={Icon.Message}
-              shortcut={{ modifiers: ["cmd"], key: "j" }}
-              onAction={async () => {
-                await launchCommand({
-                  name: "aiChat",
-                  type: LaunchType.UserInitiated,
-                  context: { query: lastQuery, response: lastResponse, provider: providerString },
-                });
-              }}
-            />
-          )}
-          {isLoading && (
-            <Action
-              title="Stop Response"
-              icon={Icon.Pause}
-              onAction={() => {
-                generationStatus.stop = true;
-              }}
-              shortcut={{ modifiers: ["cmd", "shift", "opt"], key: "/" }}
-            />
-          )}
-          <Action
-            title="Resend Message"
-            icon={Icon.ArrowClockwise}
-            onAction={async () => {
-              if (isLoading) {
-                let userConfirmed = false;
-                await confirmAlert({
-                  title: "Are you sure?",
-                  message: "Response is still loading. Are you sure you want to regenerate it?",
-                  icon: Icon.ArrowClockwise,
-                  primaryAction: {
-                    title: "Resend",
-                    onAction: () => {
-                      userConfirmed = true;
-                    },
-                  },
-                  dismissAction: {
-                    title: "Cancel",
-                  },
-                });
-                if (!userConfirmed) {
-                  return;
-                }
-              }
-
-              await getResponse(lastQuery.text, { regenerate: true, files: lastQuery.files });
-            }}
-            shortcut={{ modifiers: ["cmd", "shift"], key: "r" }}
-          />
-          {help_action()}
-        </ActionPanel>
-      }
-      isLoading={isLoading}
-      markdown={markdown}
-    />
-  ) : (
-    <Form
-      actions={
-        <ActionPanel>
-          <Action.SubmitForm
-            onSubmit={async (values) => {
-              setMarkdown("");
-
-              let prompt;
-              let files = values.files || [];
-
-              if (processPrompt) {
-                // custom function
-                prompt = await processPrompt({
-                  context: context,
-                  query: values.query,
-                  selected: selectedState,
-                  values: values,
-                });
-                processPrompt = null; // only call once
-              } else {
-                prompt = primaryQuery + "\n\n" + values.query;
-              }
-
-              await getResponse(prompt, { files: files });
-            }}
-          />
-          {PasteAction(setInput)}
-        </ActionPanel>
-      }
-    >
-      <Form.TextArea
-        id="query"
-        title={showFormText}
-        value={input.message}
-        onChange={(message) => setInput((prevInput) => ({ ...prevInput, message }))}
-        enableMarkdown={Preferences["useMarkdownEditor"]}
-      />
-      {allowUploadFiles && (
-        <Form.FilePicker
-          id="files"
-          title="Upload Files"
-          value={input.files}
-          onChange={(files) => setInput((prevInput) => ({ ...prevInput, files }))}
-        />
-      )}
+  // The form already contains the primary input, so only what is in it gets sent.
+  const submit = async (values) => await send(values.query.trim(), { values, files: values.files ?? [] });
+  return (
+    <InputForm {...{ input, setInput, allowUploadFiles }} title={showFormText} onSubmit={submit}>
       {otherReactComponents}
-    </Form>
+    </InputForm>
   );
-};
-
-// Drains a response, passing the text so far (with an optional cursor icon) to `update`.
-const streamToHandler = async (createResponse, update, shouldStop = null) => {
-  const controller = new AbortController();
-  const cursor = Preferences["useCursorIcon"] ? " ●" : "";
-  let response = "";
-
-  for await (const chunk of createResponse(controller.signal)) {
-    if (shouldStop?.()) {
-      controller.abort();
-      break;
-    }
-    response += chunk;
-    await update(response + cursor);
-  }
-
-  if (cursor) await update(response);
-};
-
-// generate response. input: currentChat is a chat object from AI Chat; query (string) is optional
-// see the documentation of chatCompletion for details on the other parameters
-export const getChatResponse = async (currentChat, query, stream_update, status = null) => {
-  await streamToHandler((signal) => generateChatResponse(currentChat, query, {}, { signal }), stream_update, status);
-};
-
-// generate response using a chat context and a query, as a single string
-export const getChatResponseSync = async (currentChat, query = null) => {
-  return await generateChatResponseSync(currentChat, query);
 };
