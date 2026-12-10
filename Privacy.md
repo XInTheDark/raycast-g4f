@@ -34,21 +34,12 @@ By using the Extension, you agree to this Policy.
 
 | Provider      | Link to Terms                                                                    |
 |---------------|----------------------------------------------------------------------------------|
-| Nexra         | https://nexra.aryahcr.cc/terms                                                   |
-| DeepInfra     | https://deepinfra.com/terms, https://deepinfra.com/privacy                       |
-| Blackbox      | https://www.useblackbox.io/terms, https://www.useblackbox.io/privacy             |
-| DuckDuckGo    | https://duckduckgo.com/aichat/privacy-terms                                      |
-| BestIM        | https://ai-chats.org/privacy/                                                    |
-| Rocks         | https://llmplayground.net/                                                       |
-| ChatgptFree   | https://chatgptfree.ai/terms-conditions/, https://chatgptfree.ai/privacy-policy/ |
-| AI4Chat       | https://www.ai4chat.co/terms, https://www.ai4chat.co/privacy                     |
-| DarkAI        | https://www.aiuncensored.info/terms, https://www.aiuncensored.info/privacy       |
-| Mhystical     | https://mhystical.cc/                                                            |
-| PizzaGPT      | https://pizzagpt.it/privacy                                                      |
-| Meta AI       | https://www.facebook.com/legal/ai-terms                                          |
-| Replicate     | https://replicate.com/terms, https://replicate.com/privacy                       |
-| Phind         | https://www.phind.com/terms, https://www.phind.com/privacy                       |
+| Pollinations  | https://pollinations.ai/terms                                                    |
 | Google Gemini | https://ai.google.dev/gemini-api/terms, https://developers.google.com/terms      |
+| DuckDuckGo    | https://duckduckgo.com/terms (web search)                                        |
+| GitHub        | https://docs.github.com/site-policy (update checks)                              |
+
+Custom APIs and Raycast AI are subject to the terms of whoever you configure.
 
 **5. Data Security**
 

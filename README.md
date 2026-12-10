@@ -1,6 +1,6 @@
 # Raycast-G4F (GPT4Free)
 
-**Use the powerful GPT-4, Llama-3 and more AI models on Raycast, for FREE! + Full support for custom APIs.**
+**Use AI models on Raycast for free, plus full support for custom APIs.**
 
 Homepage · [Privacy Policy](Privacy.md) · [FAQs](#FAQs) · [Discord][discord-invite]
 
@@ -30,9 +30,8 @@ installation from source is extremely simple.
 1. Download the source code from [the latest release](https://github.com/XInTheDark/raycast-g4f/releases/latest), or
    clone the repository.
 2. Navigate to the directory, and open a Terminal window at the downloaded folder.
-3. Run `npm ci --production` to install required dependencies.
-4. (Optional) Run `pip3 install -r requirements.txt` to install Python dependencies. These are required for
-   some features, e.g. web search.
+3. Run `npm ci --omit=dev` to install required dependencies.
+4. (Optional) Run `pipx install ddgs` to enable web search for models that can't search by themselves.
 5. Run `npm run dev` to build and import the extension.
 
 The extension, and its full set of commands, should then show up in your Raycast app.
@@ -51,7 +50,7 @@ feature is available in the preferences (enabled by default).
 
 #### Manually
 
-In the command line, run `git pull`, `npm ci --production` and `npm run dev` (in that order).
+In the command line, run `git pull`, `npm ci --omit=dev` and `npm run dev` (in that order).
 
 You might want to update manually if the automatic update doesn't work (please also open a GitHub issue if this is the
 case);
@@ -64,101 +63,34 @@ updating manually also allows you to fetch and view the latest changes to the so
 - 💪 Support for many providers & models (more info below!)
 - 💬 Chat command - interact with the AI in a conversation, and your chat history will be stored in the extension.
 - 🌐 Web search - let GPT search the web for the latest information.
-- 📄 File upload - you can upload image, video, audio and text files to the AI. (only available for a few providers, more
-  to come!)
-- 🎨 Image generation capabilities - imagine anything, and make it reality with state-of-the-art models.
+- 📄 File upload - text and document files work with every model; images need Google Gemini or a vision-capable custom
+  API; audio and video need Google Gemini.
+- 🎨 Image generation.
 - ✏️ Custom AI Commands - create your own commands with custom prompts!
 
 ## Providers & Models
 
-<details>
+| Provider                     | Models                                    | Key needed   | Images and media           |
+|------------------------------|-------------------------------------------|--------------|----------------------------|
+| Pollinations (default)       | openai-fast                               | No           | No                         |
+| Google Gemini                | latest Flash and Pro, 3.x models          | Free API key | Images, PDF, audio, video  |
+| Raycast AI                   | whatever your Raycast version offers      | Raycast Pro  | No                         |
+| Custom API (OpenAI or Claude)| any                                       | Your own     | Images, if the model can   |
 
-<summary>List of built-in providers</summary>
-
-*Note: May not be up-to-date; please refer to the extension.*
-
-| Provider                     | Model                                   | Features | Status                      | Speed          | Rating and remarks by extension author                                                      |
-|------------------------------|-----------------------------------------|----------|-----------------------------|----------------|---------------------------------------------------------------------------------------------|
-| Nexra                        | gpt-4o (default)                        | ▶️       | ![Active][active-badge]     | Very fast      | 8.5/10, the best performing model.                                                          |
-| Nexra                        | gpt-4-32k                               |          | ![Active][active-badge]     | Medium         | 6.5/10, no streaming support but otherwise a great model.                                   |
-| Nexra                        | chatgpt                                 | ▶️       | ![Unknown][unknown-badge]   | Very fast      | 7.5/10                                                                                      |
-| Nexra                        | Bing                                    | ▶️       | ![Active][active-badge]     | Medium         | 8/10, GPT-4 based with web search capabilities.                                             |
-| Nexra                        | llama-3.1                               | ▶️       | ![Active][active-badge]     | Fast           | 7/10                                                                                        |
-| Nexra                        | gemini-1.0-pro                          | ▶️       | ![Active][active-badge]     | Fast           | 6.5/10                                                                                      |
-| DeepInfra                    | meta-llama-3.3-70b                      | ▶️       | ![Active][active-badge]     | Fast           | 8.5/10, recent model with large context size.                                               |
-| DeepInfra                    | meta-llama-3.2-90b-vision               | ▶️ 📄¹   | ![Active][active-badge]     | Fast           | 8/10, recent model with vision capabilities.                                                |
-| DeepInfra                    | meta-llama-3.2-11b-vision               | ▶️ 📄¹   | ![Active][active-badge]     | Very fast      | 7.5/10                                                                                      |
-| DeepInfra                    | meta-llama-3.1-405b                     | ▶️       | ![Inactive][inactive-badge] | Medium         | 8.5/10, state-of-the-art open model, suitable for complex tasks.                            |
-| DeepInfra                    | meta-llama-3.1-70b                      | ▶️       | ![Active][active-badge]     | Fast           | 8/10                                                                                        |
-| DeepInfra                    | meta-llama-3.1-8b                       | ▶️       | ![Active][active-badge]     | Very fast      | 7.5/10                                                                                      |
-| DeepInfra                    | llama-3.1-nemotron-70b                  | ▶️       | ![Active][active-badge]     | Fast           | 8/10                                                                                        |
-| DeepInfra                    | WizardLM-2-8x22B                        | ▶️       | ![Active][active-badge]     | Medium         | 7/10                                                                                        |
-| DeepInfra                    | DeepSeek-V2.5                           | ▶️       | ![Active][active-badge]     | Fast           | 7.5/10                                                                                      |
-| DeepInfra                    | Qwen2.5-72B                             | ▶️       | ![Active][active-badge]     | Medium         | 7.5/10                                                                                      |
-| DeepInfra                    | Qwen2.5-Coder-32B                       | ▶️       | ![Active][active-badge]     | Fast           | 7/10                                                                                        |
-| DeepInfra                    | QwQ-32B-Preview                         | ▶️       | ![Active][active-badge]     | Very fast      | 7.5/10                                                                                      |
-| Blackbox                     | custom model                            | ▶️       | ![Active][active-badge]     | Fast           | 7.5/10, very fast generation with built-in web search ability, but is optimized for coding. |
-| Blackbox                     | llama-3.1-405b                          | ▶️       | ![Active][active-badge]     | Fast           | 8.5/10                                                                                      |
-| Blackbox                     | llama-3.1-70b                           | ▶️       | ![Active][active-badge]     | Very fast      | 8/10                                                                                        |
-| Blackbox                     | llama-3.3-70b                           | ▶️       | ![Active][active-badge]     | Very fast      | 8/10                                                                                        |
-| Blackbox                     | gemini-1.5-flash                        | ▶️       | ![Active][active-badge]     | Extremely fast | 7.5/10                                                                                      |
-| Blackbox                     | qwq-32b-preview                         | ▶️       | ![Active][active-badge]     | Extremely fast | 6.5/10                                                                                      |
-| Blackbox                     | gpt-4o                                  | ▶️       | ![Active][active-badge]     | Very fast      | 7.5/10                                                                                      |
-| Blackbox                     | claude-3.5-sonnet                       | ▶️       | ![Active][active-badge]     | Fast           | 8.5/10                                                                                      |
-| Blackbox                     | gemini-pro                              | ▶️       | ![Active][active-badge]     | Fast           | 8/10                                                                                        |
-| DuckDuckGo                   | gpt-4o-mini                             | ▶️       | ![Active][active-badge]     | Extremely fast | 8/10, authentic GPT-4o-mini model with strong privacy.                                      |
-| DuckDuckGo                   | claude-3-haiku                          | ▶️️      | ![Active][active-badge]     | Extremely fast | 7/10                                                                                        |
-| DuckDuckGo                   | meta-llama-3.1-70b                      | ▶️️      | ![Active][active-badge]     | Very fast      | 7.5/10                                                                                      |
-| DuckDuckGo                   | mixtral-8x7b                            | ▶️️      | ![Active][active-badge]     | Extremely fast | 7.5/10                                                                                      |
-| BestIM                       | gpt-4o-mini                             | ▶️       | ![Inactive][inactive-badge] | Extremely fast | 8.5/10                                                                                      |
-| AI4Chat                      | gpt-4                                   |          | ![Active][active-badge]     | Very fast      | 7.5/10                                                                                      |
-| DarkAI                       | gpt-4o                                  | ▶️       | ![Active][active-badge]     | Very fast      | 8/10                                                                                        |
-| Mhystical                    | gpt-4-32k                               |          | ![Active][active-badge]     | Very fast      | 6.5/10                                                                                      |
-| PizzaGPT                     | gpt-4o-mini                             |          | ![Active][active-badge]     | Extremely fast | 7.5/10                                                                                      |
-| Meta AI                      | meta-llama-3.1                          | ▶️       | ![Active][active-badge]     | Medium         | 7/10, recent model with internet access.                                                    |
-| Replicate                    | mixtral-8x7b                            | ▶️       | ![Active][active-badge]     | Medium         | ?/10                                                                                        |
-| Replicate                    | meta-llama-3.1-405b                     | ▶️       | ![Active][active-badge]     | Medium         | ?/10                                                                                        |
-| Replicate                    | meta-llama-3-70b                        | ▶️       | ![Active][active-badge]     | Medium         | ?/10                                                                                        |
-| Replicate                    | meta-llama-3-8b                         | ▶️       | ![Active][active-badge]     | Fast           | ?/10                                                                                        |
-| Phind                        | Phind Instant                           | ▶️       | ![Active][active-badge]     | Extremely fast | 8/10                                                                                        |
-| Google Gemini                | auto (gemini-1.5-pro, gemini-1.5-flash) | ▶️ 📄    | ![Active][active-badge]     | Very fast      | 9/10, very good overall model but requires an API Key. (It's *free*, see the section below) |
-| Google Gemini (Experimental) | auto (changes frequently)               | ▶️ 📄    | ![Active][active-badge]     | Very fast      | -                                                                                           |
-| Google Gemini (Thinking)     | auto (changes frequently)               | ▶️ 📄    | ![Active][active-badge]     | Very fast      | -                                                                                           |
-| Custom OpenAI-compatible API | -                                       | ▶️       | ![Active][active-badge]     | -              | allows you to use any custom OpenAI-compatible API. [read more][local-api-help]             |
-
-▶️ - Supports streaming.
-
-📄 - Supports file upload.
-**Note**: By default, all providers support basic file upload functionality for text-based files, like .txt, .md, etc.
-
-*¹: Supports images only.*
-
-</details>
+Keyless services come and go, and they limit how much you can use them. If Pollinations is busy or gone, add a free
+Gemini key (below) or a custom API.
 
 ### Custom APIs
 
-The extension fully supports custom APIs! You can use any OpenAI-compatible API and connect it.
+The extension fully supports custom APIs! You can use any OpenAI-compatible or Anthropic API.
 
 Get started by reading the [help page][local-api-help].
 
-### Provider-specific notes
+### Google Gemini
 
-- **Google Gemini**: An API Key is required to use this model. You can get one *completely for free*:
-
-1. Go to https://aistudio.google.com/app/apikey
-2. Sign in to your Google account if you haven't done so.
-3. Click on "Create API Key" and follow the instructions there.
-4. Copy the API Key and paste it into the corresponding box in the extension preferences.
-
-The rate limit for Google Gemini is 1500 requests per day (as of the time of writing). This should be much more than
-enough for any normal usage.
-If your use case needs an increased rate limit, you can even create multiple API Keys with different Google accounts;
-separate them with commas in the preferences.
-
-- **Google Gemini**: This provider supports **File upload** functionality, as well as the **Ask About Screen Content**
-  command!
-  To upload a file in AI Chat, press Command-Enter or select "Compose Message" from the actions. Then, simply click on
-  the upload button to get started.
+1. Go to https://aistudio.google.com/app/apikey and sign in.
+2. Click on "Create API Key" and follow the instructions there.
+3. Paste the key into Preferences → Google Gemini. Several keys can be separated by commas.
 
 ### File Processing Backends
 
@@ -166,9 +98,9 @@ The extension supports multiple backends for processing uploaded files:
 
 - **Simple**: Basic text file processing for .txt, .md, .js, .py and other text-based files
 - **MarkItDown**: Advanced processing for PDF, Word, Excel, PowerPoint and other document formats
-  - Requires: `pip install markitdown`
+  - Requires: `pipx install 'markitdown[all]'`
 - **Docling**: State-of-the-art document processing with OCR support
-  - Requires: `pip install docling`
+  - Requires: `pipx install docling`
 
 You can configure the file processing backend in Preferences → General → File Processing Backend.
 
@@ -180,8 +112,9 @@ You can configure the file processing backend in Preferences → General → Fil
 
 ### Web Search
 
-Let GPT decide to search the web for information if it does not have enough knowledge or context. Uses DuckDuckGo
-search, fast and free.
+Let GPT decide to search the web for information if it does not have enough knowledge or context. Google Gemini uses
+Google Search by itself. Other models use the [`ddgs`](https://github.com/deedy5/ddgs) command line tool, which you
+install with `pipx install ddgs`.
 
 #### Usage
 
@@ -223,13 +156,9 @@ This will back up a copy of this data to files on your computer. Useful for savi
 
 Show a cursor icon when the response is loading - cosmetic option only.
 
-### Code Interpreter (BETA)
+### Code Execution
 
-Allows GPT to execute Python code locally. The model has been instructed to strictly only produce safe code,
-but use at your own risk!
-
-Only models with function calling capabilities support this feature. Currently, this includes only selected DeepInfra
-models.
+Lets Google Gemini models write and run Python code on Google's servers.
 
 ---
 
@@ -275,7 +204,7 @@ chats a day. Honestly, that’s unnecessary.
 - However, I've spent a lot of effort trying to make the UI really intuitive, and I'm always open to feedback on how to
   improve it!
 
-### The extension isn't working! (e.g. I sent a message but there is no response)
+### The extension isn't working! (e.g. I get an error instead of a response)
 
 - Sometimes third party providers can be slow or unresponsive. If you're experiencing this issue, please try again in a
   few minutes; or if the problem persists, please try switching to another provider.
@@ -300,13 +229,6 @@ License: GPLv3. Full license is found in LICENSE.txt.
 
 The code base is derived from [Raycast Gemini](
 https://github.com/raycast/extensions/tree/main/extensions/raycast-gemini) by Evan Zhou.
-
-Third-party libraries used for generation:
-
-- [g4f-image](https://www.npmjs.com/package/g4f-image)
-- [gemini-ai-sdk](https://www.npmjs.com/package/gemini-ai-sdk)
-
-*(Both packages are maintained by the extension author.)*
 
 Some of the code in this repository was inspired or ported from the
 original [gpt4free](https://github.com/xtekky/gpt4free) project (written in Python).
