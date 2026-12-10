@@ -32,7 +32,12 @@ export const showToast = async (style, title, message) => {
   state.toasts.push(toast);
   return Object.assign(toast, { hide: async () => {} });
 };
-export const confirmAlert = async () => state.confirm ?? false;
+// Confirms or dismisses according to `globalThis.raycast.confirm`.
+export const confirmAlert = async (options) => {
+  if (!state.confirm) return false;
+  await options?.primaryAction?.onAction?.();
+  return true;
+};
 
 export const AI = { Model: {}, ask: (...args) => state.ask(...args) };
 export const Clipboard = { read: async () => ({ text: state.clipboard ?? "" }), copy: async () => {} };
