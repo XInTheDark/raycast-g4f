@@ -41,7 +41,6 @@ import { getAIPresets, getPreset } from "./helpers/presets.jsx";
 // Web search module
 import {
   getFormattedWebResult,
-  has_native_web_search,
   systemResponse,
   web_search_mode,
   webSystemPrompt,
@@ -250,7 +249,7 @@ export default function Chat({ launchContext }) {
     provider = provider instanceof Object ? provider : providers.get_provider_info(provider)?.provider;
 
     // Web Search system prompt
-    if (webSearch === "always" || (webSearch === "auto" && !has_native_web_search(provider))) {
+    if (webSearch === "always" || (webSearch === "auto" && !providers.has_native_web_search(provider))) {
       systemPrompt += "\n\n" + webSystemPrompt;
     }
 
@@ -305,12 +304,8 @@ export default function Chat({ launchContext }) {
 
     const info = providers.get_provider_info(currentChatData.provider);
 
-    const webSearchMode =
-      currentChatData.options.webSearch === "auto"
-        ? has_native_web_search(info.provider)
-          ? "off"
-          : "auto"
-        : currentChatData.options.webSearch;
+    // Providers with their own search receive the setting instead of the extension searching for them.
+    const webSearchMode = providers.has_native_web_search(info.provider) ? "off" : currentChatData.options.webSearch;
 
     let elapsed = 0.001,
       chars,
@@ -330,87 +325,77 @@ export default function Chat({ launchContext }) {
     // Init other variables
     const devMode = Preferences["devMode"];
 
-    if (!info.stream) {
-      // Use getChatResponseSync for non-streaming providers to get the complete string directly
-      response = await getChatResponseSync(currentChatData, query);
+    generationStatus = {
+      ...generationStatus,
+      stop: false,
+      loading: true,
+      updateCurrentResponse: false,
+    };
+    let i = 0;
+
+    const _handler = async (new_message) => {
+      i++;
+      let lengthDelta = Math.max(new_message.length - response.length, 0);
+
+      response = new_message;
       setCurrentChatMessage(currentChatData, setCurrentChatData, messageID, { response: response });
+
+      if (generationStatus.updateCurrentResponse) {
+        await _file_handler(new_message);
+      }
+
+      if (devMode && i % 1 === 0) {
+        console.log(process.memoryUsage());
+      }
+
+      // Web Search functionality
+      // We check the response constantly so we can possibly exit early
+      const webSearchChecker = () => {
+        // a more efficient way to check for web search token. instead of checking
+        // the entire string, we just check the new characters.
+        // this brings the total checking time to O(n) instead of O(n^2).
+        let window = lengthDelta + webToken.length + 1;
+        let new_chars = new_message.slice(-window);
+        if (!new_chars.includes(webTokenEnd)) return false;
+
+        // assume at most 50 chars for query
+        let new_window = window + 50;
+        let new_response = response.slice(-new_window);
+        return new_response.includes(webToken);
+      };
+      if (webSearchMode === "auto" && features.webSearch && !generationStatus.stop && webSearchChecker()) {
+        generationStatus.stop = true; // stop generating the current response
+        features.webSearch = false; // prevent further web search processing
+        await processWebSearchResponse(currentChatData, setCurrentChatData, messageID, response, query);
+        return; // exit the handler, not the function
+      }
 
       elapsed = (Date.now() - start) / 1000;
       chars = response.length;
       charPerSec = (chars / elapsed).toFixed(1);
-    } else {
-      generationStatus = {
-        ...generationStatus,
-        stop: false,
-        loading: true,
-        updateCurrentResponse: false,
-      };
-      let i = 0;
+      loadingToast.message = `${chars} chars (${charPerSec} / sec) | ${elapsed.toFixed(1)} sec`;
+    };
 
-      const _handler = async (new_message) => {
-        i++;
-        let lengthDelta = Math.max(new_message.length - response.length, 0);
+    const _file_handler = throttle(
+      async (response) => {
+        await Storage.fileStorage_write("updateCurrentResponse", response);
+      },
+      { delayFunction: AIChatDelayFunction({ delay: 300 }) }
+    );
 
-        response = new_message;
-        setCurrentChatMessage(currentChatData, setCurrentChatData, messageID, { response: response });
+    // Dynamically throttle updates based on response length.
+    // Assuming linear growth of processing time with length, we first set the interval to the minimum value.
+    // Then, each time the response length increases exponentially, we also increase the interval in a linear way.
+    // This is to preserve UX, while preventing the UI from freezing when processing very long responses.
+    const handler = throttle(_handler, { delayFunction: AIChatDelayFunction() });
 
-        if (generationStatus.updateCurrentResponse) {
-          await _file_handler(new_message);
-        }
+    // Get response
+    await getChatResponse(currentChatData, query, handler, get_status);
 
-        if (devMode && i % 1 === 0) {
-          console.log(process.memoryUsage());
-        }
+    await handler.flush();
 
-        // Web Search functionality
-        // We check the response constantly so we can possibly exit early
-        const webSearchChecker = () => {
-          // a more efficient way to check for web search token. instead of checking
-          // the entire string, we just check the new characters.
-          // this brings the total checking time to O(n) instead of O(n^2).
-          let window = lengthDelta + webToken.length + 1;
-          let new_chars = new_message.slice(-window);
-          if (!new_chars.includes(webTokenEnd)) return false;
-
-          // assume at most 50 chars for query
-          let new_window = window + 50;
-          let new_response = response.slice(-new_window);
-          return new_response.includes(webToken);
-        };
-        if (webSearchMode === "auto" && features.webSearch && !generationStatus.stop && webSearchChecker()) {
-          generationStatus.stop = true; // stop generating the current response
-          features.webSearch = false; // prevent further web search processing
-          await processWebSearchResponse(currentChatData, setCurrentChatData, messageID, response, query);
-          return; // exit the handler, not the function
-        }
-
-        elapsed = (Date.now() - start) / 1000;
-        chars = response.length;
-        charPerSec = (chars / elapsed).toFixed(1);
-        loadingToast.message = `${chars} chars (${charPerSec} / sec) | ${elapsed.toFixed(1)} sec`;
-      };
-
-      const _file_handler = throttle(
-        async (response) => {
-          await Storage.fileStorage_write("updateCurrentResponse", response);
-        },
-        { delayFunction: AIChatDelayFunction({ delay: 300 }) }
-      );
-
-      // Dynamically throttle updates based on response length.
-      // Assuming linear growth of processing time with length, we first set the interval to the minimum value.
-      // Then, each time the response length increases exponentially, we also increase the interval in a linear way.
-      // This is to preserve UX, while preventing the UI from freezing when processing very long responses.
-      const handler = throttle(_handler, { delayFunction: AIChatDelayFunction() });
-
-      // Get response
-      await getChatResponse(currentChatData, query, handler, get_status);
-
-      await handler.flush();
-
-      if (generationStatus.updateCurrentResponse) {
-        await _file_handler.flush();
-      }
+    if (generationStatus.updateCurrentResponse) {
+      await _file_handler.flush();
     }
 
     /// After the response is complete:
@@ -955,8 +940,8 @@ export default function Chat({ launchContext }) {
     try {
       // Note how we don't pass query here because it is already in the chat
       await updateChatResponse(currentChatData, setCurrentChatData, newMessageID);
-    } catch {
-      await toast(Toast.Style.Failure, "An error occurred");
+    } catch (e) {
+      await toast(Toast.Style.Failure, "Response failed", e.message);
     }
   };
 

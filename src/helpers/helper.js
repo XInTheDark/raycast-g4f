@@ -34,143 +34,11 @@ export const formatDate = (dateToCheckISO) => {
   return formatted;
 };
 
-export const removeFirstOccurrence = (str, substr) => {
-  let idx = str.indexOf(substr);
-  if (idx !== -1) {
-    return str.substring(idx + substr.length);
-  }
-  return str;
-};
-
-export const removeLastOccurrence = (str, substr) => {
-  let idx = str.lastIndexOf(substr);
-  if (idx !== -1) {
-    return str.substring(0, idx);
-  }
-  return str;
-};
-
 export const removePrefix = (str, prefix) => {
   if (str.startsWith(prefix)) {
     return str.substring(prefix.length);
   }
   return str;
-};
-
-export const removeSuffix = (str, suffix) => {
-  if (str.endsWith(suffix)) {
-    return str.substring(0, str.length - suffix.length);
-  }
-  return str;
-};
-
-export const sleep = async (ms) => {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-};
-
-// Estimate number of tokens in a string
-export const tokens_estimate = (str) => {
-  if (!str) return 0;
-  let chars = str.length;
-  let words = str.split(" ").length;
-  return Math.max((words * 4) / 3, chars / 4);
-};
-
-// Truncate a message using the middle-out strategy, given a target context length
-export const truncate_message_middle = (message, contextChars, contextTokens) => {
-  let chars = message.content.length,
-    tokens = tokens_estimate(message.content);
-
-  if ((contextChars && chars <= contextChars) || (contextTokens && tokens <= contextTokens)) {
-    return message;
-  }
-
-  if (contextChars) {
-    contextChars -= 20; // buffer
-    if (contextChars <= 0) {
-      return "";
-    }
-
-    let half = Math.floor(contextChars / 2);
-    return message.content.substring(0, half) + "\n...\n" + message.content.substring(chars - half);
-  } else if (contextTokens) {
-    contextTokens -= 10; // buffer
-    if (contextTokens <= 0) {
-      return "";
-    }
-
-    let half = Math.floor(contextTokens / 2);
-    let words = message.content.split(" ");
-
-    // binary search for both the start and end of the truncated message
-    let start = 0,
-      end = words.length;
-    while (start < end) {
-      let mid = Math.floor((start + end) / 2);
-      let truncated = words.slice(0, mid).join(" ");
-      if (tokens_estimate(truncated) > half) {
-        end = mid;
-      } else {
-        start = mid + 1;
-      }
-    }
-    let firstHalf = words.slice(0, start).join(" ");
-
-    start = end;
-    end = words.length;
-    while (start < end) {
-      let mid = Math.floor((start + end) / 2);
-      let truncated = words.slice(mid).join(" ");
-      if (tokens_estimate(truncated) > half) {
-        start = mid + 1;
-      } else {
-        end = mid;
-      }
-    }
-    let secondHalf = words.slice(start).join(" ");
-    return firstHalf + "\n...\n" + secondHalf;
-  }
-
-  return message.content;
-};
-
-// Given an array of Messages and a provider info, return the
-// longest chat array that fits within the context length
-export const truncate_chat = (chat, providerInfo) => {
-  let contextChars = providerInfo?.context_chars || null,
-    contextTokens = providerInfo?.context_tokens || null;
-  if (!contextChars && !contextTokens) return chat; // undefined context length
-
-  let newChat = [];
-  let totalChars = 0,
-    totalTokens = 0;
-
-  // start from end of chat to get the most recent messages
-  for (let i = chat.length - 1; i >= 0; i--) {
-    let message = chat[i];
-    let chars = message.content.length,
-      tokens = tokens_estimate(message.content);
-
-    totalChars += chars;
-    totalTokens += tokens;
-
-    if ((contextChars && totalChars > contextChars) || (contextTokens && totalTokens > contextTokens)) {
-      let truncated = truncate_message_middle(
-        message,
-        contextChars && contextChars - totalChars + chars,
-        contextTokens && contextTokens - totalTokens + tokens
-      );
-      if (message) {
-        message.content = truncated;
-        newChat.unshift(message);
-      }
-      break;
-    }
-
-    newChat.unshift(message); // add to start of array
-  }
-
-  return newChat;
 };
 
 export const current_datetime = () => {
@@ -198,45 +66,6 @@ export const stringToKeyboardShortcut = (str) => {
   }
 
   return { modifiers, key };
-};
-
-// format response using some heuristics
-export const formatResponse = (response, provider = null) => {
-  // eslint-disable-next-line no-constant-condition
-  if (false && (provider.name === "Nexra" || provider.name === "BestIM")) {
-    // replace escape characters: \n with a real newline, \t with a real tab, etc.
-    response = response.replace(/\\n/g, "\n");
-    response = response.replace(/\\t/g, "\t");
-    response = response.replace(/\\r/g, "\r");
-    response = response.replace(/\\'/g, "'");
-    response = response.replace(/\\"/g, '"');
-
-    // remove all remaining backslashes
-    response = response.replace(/\\/g, "");
-
-    // remove <sup>, </sup> tags (not supported apparently)
-    response = response.replace(/<sup>/g, "");
-    response = response.replace(/<\/sup>/g, "");
-  }
-
-  if (provider.name === "Blackbox") {
-    // remove version number - example: remove $@$v=v1.13$@$ or $@$v=undefined%@$
-    response = response.replace(/\$@\$v=.{1,30}\$@\$/, "");
-
-    // remove sources - the chunk of text starting with $~~~$[ and ending with ]$~~~$
-    // as well as everything before it
-    const regex = /\$~~~\$\[[^]*]\$~~~\$/;
-    let match = response.match(regex);
-    if (match) {
-      response = response.substring(match.index + match[0].length);
-    }
-  }
-
-  return response;
-};
-
-export const clamp = (num, min, max) => {
-  return Math.min(Math.max(num, min), max);
 };
 
 export const getFileFromURL = (file) => {

@@ -17,7 +17,7 @@ import { useEffect, useState } from "react";
 import { getSelectedText } from "#root/src/helpers/accessibility.jsx";
 
 import * as providers from "./providers.js";
-import { generateResponse, generateResponseSync, generateChatResponse, generateChatResponseSync } from "./response.js";
+import { generateResponse, generateChatResponse, generateChatResponseSync } from "./response.js";
 
 import throttle, { AIChatDelayFunction } from "#root/src/helpers/throttle.js";
 
@@ -202,34 +202,25 @@ export default (
         charPerSec;
       let start = Date.now();
 
-      if (!info.stream) {
-        response = await generateResponseSync(info, messages, options);
+      let loadingToast = await showToast(Toast.Style.Animated, "Response loading");
+      generationStatus.stop = false;
+
+      const _handler = (new_message) => {
+        response = new_message;
         setMarkdown(response);
+        setLastResponse(response);
 
         elapsed = (Date.now() - start) / 1000;
         chars = response.length;
         charPerSec = (chars / elapsed).toFixed(1);
-      } else {
-        let loadingToast = await showToast(Toast.Style.Animated, "Response loading");
-        generationStatus.stop = false;
+        loadingToast.message = `${chars} chars (${charPerSec} / sec) | ${elapsed.toFixed(1)} sec`;
+      };
 
-        const _handler = (new_message) => {
-          response = new_message;
-          setMarkdown(response);
-          setLastResponse(response);
+      const handler = throttle(_handler, { delay: 30, delayFunction: AIChatDelayFunction() });
 
-          elapsed = (Date.now() - start) / 1000;
-          chars = response.length;
-          charPerSec = (chars / elapsed).toFixed(1);
-          loadingToast.message = `${chars} chars (${charPerSec} / sec) | ${elapsed.toFixed(1)} sec`;
-        };
+      await streamToHandler((signal) => generateResponse(info, messages, options, { signal }), handler, get_status);
 
-        const handler = throttle(_handler, { delay: 30, delayFunction: AIChatDelayFunction() });
-
-        await processStream(generateResponse(info, messages, options, get_status), info.provider, handler);
-
-        handler.flush();
-      }
+      handler.flush();
       setLastResponse(response);
 
       await showToast({
@@ -448,77 +439,31 @@ export default (
   );
 };
 
+// Drains a response, passing the text so far (with an optional cursor icon) to `update`.
+const streamToHandler = async (createResponse, update, shouldStop = null) => {
+  const controller = new AbortController();
+  const cursor = Preferences["useCursorIcon"] ? " ●" : "";
+  let response = "";
+
+  for await (const chunk of createResponse(controller.signal)) {
+    if (shouldStop?.()) {
+      controller.abort();
+      break;
+    }
+    response += chunk;
+    await update(response + cursor);
+  }
+
+  if (cursor) await update(response);
+};
+
 // generate response. input: currentChat is a chat object from AI Chat; query (string) is optional
 // see the documentation of chatCompletion for details on the other parameters
-export const getChatResponse = async (currentChat, query = null, stream_update = null, status = null) => {
-  if (!stream_update) {
-    // If no stream_update is provided, return the async generator
-    return generateChatResponse(currentChat, query, {}, status);
-  }
-
-  // If stream_update is provided, process the stream
-  await processStream(generateChatResponse(currentChat, query, {}, status), null, stream_update, status);
+export const getChatResponse = async (currentChat, query, stream_update, status = null) => {
+  await streamToHandler((signal) => generateChatResponse(currentChat, query, {}, { signal }), stream_update, status);
 };
 
-// generate response using a chat context and a query, while forcing stream = false
+// generate response using a chat context and a query, as a single string
 export const getChatResponseSync = async (currentChat, query = null) => {
   return await generateChatResponseSync(currentChat, query);
-};
-
-// yield chunks incrementally from a response.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const processChunksIncrementalAsync = async function* (response, provider) {
-  // default case. response must be an async generator.
-  yield* response;
-};
-
-export const processChunksIncremental = async function* (response, provider, status = null) {
-  // same as processChunksIncrementalAsync, but stops generating as soon as status() is true
-  // update every few chunks to reduce performance impact
-  let i = 0;
-  for await (const chunk of await processChunksIncrementalAsync(response, provider)) {
-    if ((i & 15) === 0 && status && status()) break;
-    yield chunk;
-    i++;
-  }
-};
-
-// instead of yielding incrementally, this function yields the entire response each time.
-// this allows us to perform more complex operations on the response, such as adding a cursor icon.
-// hence, when using the function, we will do `response = chunk` instead of `response += chunk`
-export const processChunks = async function* (response, provider, status = null) {
-  let r = "";
-
-  // Experimental feature: Show a cursor icon while loading the response
-  const useCursorIcon = Preferences["useCursorIcon"];
-  const cursorIcon = " ●"; // const cursorIcon = "▋";
-
-  for await (const chunk of await processChunksIncremental(response, provider, status)) {
-    if (useCursorIcon) {
-      // remove cursor icon if enabled
-      r = r.slice(0, -cursorIcon.length);
-    }
-
-    // add the chunk
-    r += chunk;
-
-    if (useCursorIcon) {
-      r += cursorIcon;
-    }
-
-    yield r;
-  }
-
-  if (useCursorIcon) {
-    // remove cursor icon after response is finished
-    r = r.slice(0, -cursorIcon.length);
-    yield r;
-  }
-};
-
-// a simple stream handler. upon each chunk received, we call stream_update(new_message)
-export const processStream = async function (asyncGenerator, provider, stream_update, status = null) {
-  for await (const new_message of processChunks(asyncGenerator, provider, status)) {
-    await stream_update(new_message);
-  }
 };

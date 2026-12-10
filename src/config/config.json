@@ -1,6 +1,6 @@
 {
   "defaultPreferences": {
-    "defaultProvider": "Nexra_gpt-4o",
+    "defaultProvider": "Pollinations_openai-fast",
     "webSearch": "off",
     "proxyURL": "",
     "smartChatNaming": false,

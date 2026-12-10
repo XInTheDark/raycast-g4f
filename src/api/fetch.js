@@ -1,69 +1,37 @@
-/// This is the custom fetch function used in this extension.
-/// It is a wrapper around the node-fetch library, with added support for proxies.
+/// The fetch function used across the extension: undici with proxy, timeout and cancellation support.
 
-import default_fetch from "node-fetch";
-import { HttpProxyAgent } from "http-proxy-agent";
+import { fetch as undiciFetch, ProxyAgent } from "undici";
 import { Preferences } from "./preferences.js";
 
-// Polyfill for fetch globally
-// Note that fetch API in node is based on undici, so it should be suitable as a polyfill.
-import { fetch as undici_fetch, Headers, Response, Request } from "undici";
-global.fetch = undici_fetch;
-global.Headers = Headers;
-global.Response = Response;
-global.Request = Request;
+const proxyAgents = new Map();
 
-const devMode = Preferences["devMode"] || false;
+const getProxyAgent = (proxy) => {
+  if (!proxyAgents.has(proxy)) proxyAgents.set(proxy, new ProxyAgent(proxy));
+  return proxyAgents.get(proxy);
+};
 
 /**
- * Custom fetch function with optional proxy support
- * @param {string} url - The URL to fetch
- * @param {Object} [options={}] - Options passed to fetch
- * @param fetchOptions - Additional options for the function (e.g. proxy, timeout)
- * @returns {Promise<Response>} - Fetch response
+ * @param {string} url
+ * @param {Object} options - standard fetch options, including `signal`
+ * @param {Object} fetchOptions
+ * @param {string} [fetchOptions.proxy] - overrides the proxy preference
+ * @param {number} [fetchOptions.timeout] - ms to wait for response headers; 0 disables it.
+ *   The body may stream for longer than this.
  */
-async function fetchWithProxy(url, options = {}, fetchOptions = {}) {
-  // Handle proxy
-  const proxy = fetchOptions.proxy;
-  if (proxy) {
-    options.agent = new HttpProxyAgent(proxy);
-  }
-  if (devMode) {
-    console.log(`${options.method || "GET"} : ${url}, proxy: ${proxy}`);
-  }
-
-  // Handle timeout
-  let timeout = fetchOptions.timeout;
-  if (timeout === 0) {
-    // set timeout to a large value to prevent default timeout
-    timeout = 24 * 60 * 60 * 1000;
-  }
-  let timeoutId = null;
-  if (timeout) {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), timeout);
-    options.signal = controller.signal;
-  }
-
-  // Get response
-  const response = await default_fetch(url, options);
-  if (devMode) {
-    console.log(`response:\n ${response}, status: ${response.status} : ${response.statusText}`);
-    if (!response.ok) {
-      console.log(`error: ${await response.text()}`);
-    }
-  }
-
-  // Cleanup
-  clearTimeout(timeoutId);
-
-  return response;
-}
-
-async function fetch(url, options = {}, { proxy, timeout } = {}) {
+export default async function fetch(url, options = {}, { proxy, timeout } = {}) {
   proxy = proxy || Preferences["proxyURL"] || null;
-  timeout = timeout ?? Number(Preferences["fetchTimeout"]) ?? 10000;
-  return fetchWithProxy(url, options, { proxy, timeout });
-}
+  timeout = timeout ?? Number(Preferences["fetchTimeout"] ?? 10000);
 
-export default fetch;
+  const controller = new AbortController();
+  const timer =
+    timeout > 0 && setTimeout(() => controller.abort(new Error(`Request timed out after ${timeout / 1000}s`)), timeout);
+  const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
+
+  if (Preferences["devMode"]) console.log(`${options.method || "GET"} ${new URL(url).origin}`);
+
+  try {
+    return await undiciFetch(url, { ...options, signal, ...(proxy && { dispatcher: getProxyAgent(proxy) }) });
+  } finally {
+    clearTimeout(timer);
+  }
+}

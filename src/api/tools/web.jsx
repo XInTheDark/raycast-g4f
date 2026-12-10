@@ -1,9 +1,7 @@
 import { showToast, Toast } from "@raycast/api";
-import * as providers from "../providers.js";
 
-// import { ddgsRequest } from "#root/src/api/tools/ddgs.js";
-import { blackboxSearchRequest } from "#root/src/api/tools/blackbox_search.js";
-
+import { ddgsRequest } from "#root/src/api/tools/ddgs.js";
+import { has_native_web_search } from "#root/src/api/providers.js";
 import { Preferences } from "../preferences.js";
 
 export const webToken = "<web_search>",
@@ -25,82 +23,45 @@ If you are highly unsure about whether to make a search (e.g. if the user's quer
 When using web search results, you are encouraged to cite references where appropriate, using inline links in standard markdown format.
 You are also allowed to make use of web search results from previous messages, if they are STRONGLY RELEVANT to the current message.
 
-When you are not running a web search, respond completely as per normal - there is NO NEED to mention that you're not searching. 
+When you are not running a web search, respond completely as per normal - there is NO NEED to mention that you're not searching.
 Remember that you MUST NOT make up any false information.`;
 
 export const systemResponse = "Understood. I will strictly follow these instructions in this conversation.";
 
-// shorter version of the web search prompt, optimised for function calling
-// loosely based on the ChatGPT prompt
-export const webSystemPrompt_ChatGPT = `
-# Function calling: web_search
-You have the tool \`web_search\`. Use the \`web_search\` function in the following circumstances:
-    - User is asking about current events or something that requires real-time information (weather, sports scores, etc.)
-    - User is asking about some term you are unfamiliar with (it might be new)
-    - User explicitly asks you to search or provide links to references
+const unavailableNote = "Web search is unavailable right now. Answer from your own knowledge and say so.";
 
-Given a query that requires retrieval, you will:
-1. Call the web_search function to get a list of results.
-2. Write a response to the user based on these results.
-
-In some cases, you should repeat step 1 twice, if the initial results are unsatisfactory, and you believe that you can refine the query to get better results.
-`;
-
-// a tool to be passed into OpenAI-compatible APIs
-export const webSearchTool = {
-  type: "function",
-  function: {
-    name: "web_search",
-    description: webSystemPrompt_ChatGPT,
-    parameters: {
-      type: "object",
-      properties: {
-        query: {
-          type: "string",
-          description: "The query to search for",
-        },
-      },
-      required: ["query"],
-    },
-  },
+// Extract the query from a response in which the model asked for a search.
+export const parseSearchQuery = (response) => {
+  const start = response.indexOf(webToken);
+  if (start === -1) return null;
+  const end = response.indexOf(webTokenEnd, start);
+  const query = response.substring(start + webToken.length, end === -1 ? undefined : end).trim();
+  return query || null;
 };
 
-export const getWebResult = async (query) => {
-  console.log("Web search query:", query);
+export const formatWebResult = (webResponse, webQuery) => {
+  return `\n\n${webResultsToken} for "${webQuery}":\n\n${webResponse}`;
+};
+
+// Search the web and format the results for appending to a prompt.
+// A failed search is reported to the user and to the model, instead of looking like an empty result.
+export const getFormattedWebResult = async (query) => {
+  query = query.trim().substring(0, 400); // Limit query length to 400 characters
   await showToast(Toast.Style.Animated, "Searching the web");
 
   try {
-    // return await ddgsRequest(query);
-
-    // We've switched to Blackbox for web search
-    return await blackboxSearchRequest(query);
-  } catch (e) {
-    await showToast(Toast.Style.Failure, "Web search failed");
-    return "No results found.";
+    return formatWebResult(await ddgsRequest(query), query);
+  } catch (error) {
+    console.log(error);
+    await showToast(Toast.Style.Failure, "Web search failed", error.message);
+    return formatWebResult(unavailableNote, query);
   }
-};
-
-export const formatWebResult = (webResponse, webQuery = null) => {
-  return `\n\n${webResultsToken} ${webQuery ? `for "${webQuery}` : ""}":\n\n` + webResponse;
-};
-
-// Get the formatted web search result. This should be used over getWebResult in most cases
-// as it truncates long queries and formats the result.
-export const getFormattedWebResult = async (query) => {
-  query = query.trim().substring(0, 400); // Limit query length to 400 characters
-
-  const webResponse = await getWebResult(query);
-  return formatWebResult(webResponse, query);
-};
-
-export const has_native_web_search = (provider) => {
-  return providers.function_supported_providers.includes(provider);
 };
 
 // Check if web search should be enabled.
 // If called in AI commands, we return a boolean - whether to use web search or not.
 // Otherwise, we return a string - the mode of web search.
-// Note: providers that support function calling should handle web search separately
+// Note: providers with their own search handle it separately
 export const web_search_mode = (type, provider = null) => {
   const pref = Preferences["webSearch"];
   if (type === "gpt") {

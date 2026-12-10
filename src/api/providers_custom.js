@@ -5,7 +5,7 @@ import { providers_info } from "#root/src/api/data/providers_info.js";
 import { chat_providers_names } from "#root/src/api/data/providers_react.jsx";
 
 import { CustomOpenAIProvider } from "#root/src/api/Providers/special/custom_openai.js";
-import { RaycastAIProvider } from "#root/src/api/Providers/special/raycast_ai.js";
+import { RaycastAIProvider, getRaycastAIModels } from "#root/src/api/Providers/special/raycast_ai.js";
 
 const customAPIsStorageKey = "customAPIs";
 export const getCustomAPIInfo = async (url) => {
@@ -50,14 +50,14 @@ const getProviderObject = (provider) => {
 export const initCustomAPIs = async () => {
   const customAPIData = await getCustomAPIInfo();
   for (let [url, api] of Object.entries(customAPIData)) {
-    const models = api?.models ?? [];
+    // Raycast adds and removes models, so its list is read at runtime rather than from storage.
+    const models = api?.provider === "RaycastAI" ? getRaycastAIModels() : api?.models ?? [];
     for (let model of models) {
       const key = customAPItoKey(api, model);
       providers_info[key] = {
         provider: getProviderObject(api.provider),
         url: url,
         model: model,
-        stream: true,
       };
       chat_providers_names[key] = `${getChatName(api)} (${model})`;
     }

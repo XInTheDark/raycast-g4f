@@ -1,167 +1,174 @@
-import Gemini, { constants } from "gemini-ai-sdk";
+/// Google Gemini, using the user's own API key(s).
 
-import fs from "fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import fetch from "#root/src/api/fetch.js";
+import { httpError } from "#root/src/api/http_error.js";
+import { readSSE } from "#root/src/api/streams.js";
 import { Preferences } from "../preferences.js";
+import { COMPLETION_TIMEOUT } from "./openai_compatible.js";
+
+const API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+
+// Gemini rejects larger requests; files this big would need the separate upload API.
+const MAX_INLINE_BYTES = 20 * 1024 * 1024;
+
+const SAFETY_SETTINGS = ["HATE_SPEECH", "SEXUALLY_EXPLICIT", "DANGEROUS_CONTENT", "HARASSMENT"].map((category) => ({
+  category: `HARM_CATEGORY_${category}`,
+  threshold: "BLOCK_NONE",
+}));
+
+const MIME_TYPES = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".heic": "image/heic",
+  ".heif": "image/heif",
+  ".pdf": "application/pdf",
+  ".wav": "audio/wav",
+  ".mp3": "audio/mp3",
+  ".aiff": "audio/aiff",
+  ".aac": "audio/aac",
+  ".ogg": "audio/ogg",
+  ".flac": "audio/flac",
+  ".mp4": "video/mp4",
+  ".mpeg": "video/mpeg",
+  ".mov": "video/mov",
+  ".avi": "video/avi",
+  ".webm": "video/webm",
+  ".wmv": "video/wmv",
+  ".3gp": "video/3gpp",
+};
+
+const fileToPart = async (file) => {
+  const filePath = typeof file === "string" ? file : file.path;
+  const mimeType = MIME_TYPES[path.extname(filePath).toLowerCase()] || "text/plain";
+  const data = (await fs.readFile(filePath)).toString("base64");
+  return { inlineData: { mimeType, data } };
+};
+
+export const toGeminiContents = async (chat) => {
+  const contents = [];
+  let bytes = 0;
+
+  for (const message of chat) {
+    const parts = message.content ? [{ text: message.content }] : [];
+    for (const file of message.files ?? []) {
+      const part = await fileToPart(file);
+      bytes += part.inlineData.data.length * 0.75;
+      parts.push(part);
+    }
+    if (parts.length > 0) contents.push({ role: message.role === "user" ? "user" : "model", parts });
+  }
+
+  if (bytes > MAX_INLINE_BYTES) throw new Error("Attached files are too large for Gemini (20 MB maximum)");
+  return contents;
+};
+
+const partToText = (part) => {
+  if (part.thought) return "";
+  if (part.executableCode) return `\n\`\`\`python\n${part.executableCode.code}\n\`\`\`\n`;
+  if (part.codeExecutionResult) return `\n\`\`\`\n${part.codeExecutionResult.output ?? ""}\n\`\`\`\n`;
+  return part.text ?? "";
+};
+
+const geminiChunk = (json) => {
+  if (json.error) throw new Error(json.error.message);
+  const blocked = json.promptFeedback?.blockReason;
+  if (blocked) throw new Error(`Gemini blocked this prompt: ${blocked}`);
+  return (json.candidates?.[0]?.content?.parts ?? []).map(partToText).join("");
+};
+
+async function* requestGemini({ model, apiKey, body, signal }) {
+  const response = await fetch(
+    `${API_URL}/${model}:streamGenerateContent?alt=sse`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify(body),
+      signal,
+    },
+    { timeout: COMPLETION_TIMEOUT }
+  );
+  if (!response.ok) throw await httpError(response);
+
+  for await (const json of readSSE(response.body)) {
+    const chunk = geminiChunk(json);
+    if (chunk) yield chunk;
+  }
+}
+
+// Thinking is left at each model's default: the way to configure it differs between model generations.
+const buildBody = (contents, options, tools) => ({
+  contents,
+  safetySettings: SAFETY_SETTINGS,
+  generationConfig: {
+    maxOutputTokens: 64000,
+    // Gemini's temperature ranges over [0, 2].
+    ...(options.temperature !== undefined && { temperature: Math.min(2, options.temperature * 1.5) }),
+  },
+  ...(tools.length > 0 && { tools }),
+});
+
+// Tool sets to try, most capable first: some models reject the search tools.
+const toolSets = (options) => {
+  const search = ["auto", "balanced", "always"].includes(options.webSearch ?? Preferences["webSearch"]);
+  const base = Preferences["codeInterpreter"] ? [{ codeExecution: {} }] : [];
+  return search ? [[{ googleSearch: {} }, { urlContext: {} }, ...base], base] : [base];
+};
 
 export const GeminiProvider = {
   name: "Google Gemini",
   isCustom: true,
-  customStream: true,
   models: [
-    { model: "default", stream: true },
-    { model: "flash", stream: true },
-    { model: "pro", stream: true },
-    { model: "gemini-3-flash-preview", alias: "gemini-3-flash", stream: true },
-    { model: "gemini-3-pro-preview", alias: "gemini-3-pro", stream: true },
-    { model: "experimental", stream: true },
+    { model: "default" },
+    { model: "flash" },
+    { model: "pro" },
+    { model: "gemini-3.8-flash" },
+    { model: "gemini-3.5-flash-lite" },
+    { model: "gemini-3-flash-preview", alias: "gemini-3-flash" },
+    { model: "gemini-3.1-pro-preview", alias: "gemini-3.1-pro" },
+    { model: "experimental" },
   ],
+  // Entries that stand for a list of models; the first one that works is used.
   model_aliases: {
-    default: ["gemini-flash-latest", "gemini-pro-latest"],
-    flash: ["gemini-flash-latest", "gemini-2.5-flash"],
-    pro: ["gemini-2.5-pro"],
-    experimental: ["gemini-2.5-flash-preview-09-2025"],
-    "gemini-pro": "pro",
-    "gemini-flash": "flash",
-    "gemini-exp": "experimental",
+    default: ["gemini-flash-latest", "gemini-3.8-flash"],
+    flash: ["gemini-3.8-flash", "gemini-flash-latest"],
+    pro: ["gemini-pro-latest", "gemini-3.1-pro-preview"],
+    experimental: ["gemini-4-hydrogen", "gemini-flash-latest"],
   },
-  maxOutputTokens: {
-    default: 64000,
-    "gemini-2.0-flash": 8192,
-  },
-  thinkingConfig: {
-    default: {
-      thinkingBudget: 24576,
-    },
-    "gemini-2.5-flash": {
-      thinkingBudget: 24576,
-    },
-    "gemini-2.5-pro": {
-      thinkingBudget: 32768,
-    },
-    "gemini-2.0-flash": undefined,
-  },
-  generate: async function (chat, options, { stream_update, max_retries = 3 }) {
-    let APIKeysStr = Preferences["GeminiAPIKeys"];
-    let APIKeys = APIKeysStr.split(",").map((x) => x.trim());
+  generate: async function* (chat, options, { signal } = {}) {
+    const apiKeys = (Preferences["GeminiAPIKeys"] || "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (apiKeys.length === 0) throw new Error("Add a Google Gemini API key in Preferences > Google Gemini");
 
-    const resolveModels = (modelKey) => {
-      const firstPass = this.model_aliases?.[modelKey] ?? modelKey;
-      const candidates = Array.isArray(firstPass) ? firstPass : [firstPass];
+    const models = this.model_aliases[options.model] ?? [options.model];
+    const contents = await toGeminiContents(chat);
+    const attempts = toolSets(options).flatMap((tools) =>
+      models.flatMap((model) => apiKeys.map((apiKey) => ({ model, apiKey, tools })))
+    );
 
-      const resolved = [];
-      for (const candidate of candidates) {
-        const secondPass = this.model_aliases?.[candidate] ?? candidate;
-        if (Array.isArray(secondPass)) {
-          resolved.push(...secondPass);
-        } else {
-          resolved.push(secondPass);
+    let lastError;
+    for (const { model, apiKey, tools } of attempts) {
+      let started = false;
+      try {
+        const body = buildBody(contents, options, tools);
+        for await (const chunk of requestGemini({ model, apiKey, body, signal })) {
+          started = true;
+          yield chunk;
         }
-      }
-
-      return Array.from(new Set(resolved)).filter(Boolean);
-    };
-
-    const models = resolveModels(options.model);
-
-    const useWebSearch = max_retries >= 2 && ["auto", "balanced"].includes(Preferences["webSearch"]);
-    const useCodeInterpreter = Preferences["codeInterpreter"];
-
-    const tools = [
-      ...(useWebSearch ? [{ googleSearch: {} }, { urlContext: {} }] : []),
-      ...(useCodeInterpreter ? [{ codeExecution: {} }] : []),
-    ];
-
-    try {
-      let ok = false;
-      for (const model of models) {
-        for (const APIKey of APIKeys) {
-          const googleGemini = new Gemini(APIKey, { fetch: fetch });
-          let [formattedChat, query] = await GeminiFormatChat(chat, googleGemini);
-          const geminiChat = googleGemini.createChat({
-            model: model,
-            history: formattedChat,
-            safetySettings: constants.safetyDisabledSettings,
-            generationConfig: {
-              maxOutputTokens: this.maxOutputTokens[model] || this.maxOutputTokens.default,
-              thinkingConfig: this.thinkingConfig[model] || this.thinkingConfig.default,
-              temperature: options.temperature * 1.5, // models have temperature in [0, 2] so we scale it up
-            },
-            tools: tools,
-          });
-
-          // Send message
-          try {
-            let response = await geminiChat.ask(query, { stream: true });
-            let text = "";
-
-            for await (let chunk of response.stream) {
-              chunk = chunk.text();
-              text += chunk;
-              stream_update(text);
-            }
-
-            // return when done
-            ok = true;
-            return;
-          } catch (e) {
-            console.log(e);
-          }
-        }
-      }
-      if (!ok) {
-        throw new Error("All API keys failed");
-      }
-    } catch (e) {
-      // if all API keys fail, we allow a few retries
-      if (max_retries > 0) {
-        console.log(e, "Retrying...");
-        return await this.generate(chat, options, { stream_update, max_retries: max_retries - 1 });
-      } else {
-        throw e;
+        return;
+      } catch (error) {
+        // Restarting after partial output would corrupt the response.
+        if (started || signal?.aborted) throw error;
+        console.log(`Gemini ${model} failed: ${error.message}`);
+        lastError = error;
       }
     }
+    throw lastError;
   },
-};
-
-// Reformat chat to be in google gemini format
-// input: array of Message objects, output: array of gemini-ai Message objects that can be passed
-// directly to the messages parameter in createChat. This includes uploading files.
-// the googleGemini object is used internally in gemini-ai to upload large files via Google's files API.
-export const GeminiFormatChat = async (chat, googleGemini) => {
-  let formattedChat = [];
-
-  for (let i = 0; i < chat.length; i++) {
-    const message = chat[i]; // Message object
-    const role = message.role === "user" ? "user" : "model"; // gemini-ai uses "user" and "model" roles
-
-    // We now convert to a Message type as used in gemini-ai. It essentially just consists of role and parts.
-    // (see gemini-g4f, types.ts)
-    //
-    // to do the conversion, we just call on gemini-ai's pre-existing messageToParts function.
-    // (see https://github.com/XInTheDark/gemini-ai/blob/546064f5f6665793eb76765e82ad9fd8952ce29d/src/index.ts#L104)
-    // messageToParts takes in an array of [String | ArrayBuffer | FileUpload] and returns an array that can be passed to parts param.
-    // We use FileUpload, which is just { filePath: string, buffer: Buffer }.
-    let geminiMessageParts;
-    if (message.files && message.files.length > 0) {
-      let arr = [message.content];
-      for (const file of message.files) {
-        const filePath = typeof file === "string" ? file : file.path;
-        const buffer = fs.readFileSync(filePath);
-        const fileUpload = { filePath: filePath, buffer: buffer };
-        arr.push(fileUpload);
-      }
-      geminiMessageParts = await googleGemini.messageToParts(arr);
-    } else {
-      geminiMessageParts = [{ text: message.content }];
-    }
-    let geminiMessage = { role: role, parts: geminiMessageParts };
-    formattedChat.push(geminiMessage);
-  }
-
-  // remove last message and return it separately
-  let last_message = formattedChat.pop();
-  // get only parts instead of the whole message, to pass to gemini-ai
-  last_message = last_message.parts;
-
-  return [formattedChat, last_message];
 };
