@@ -15,7 +15,7 @@ const replaceRetiredProvider = (chat) => {
   return { ...chat, provider: providers.get_provider_string(provider) };
 };
 
-export const createChatStore = (repository) => {
+export const createChatStore = (repository, memory = null) => {
   let state = { index: null, chat: null };
   const chats = new Map(); // chats loaded in this session
   const listeners = new Set();
@@ -127,5 +127,14 @@ export const createChatStore = (repository) => {
     },
     togglePin: async (id) => await setIndex(chatIndex.togglePinInIndex(state.index, id)),
     flush: async (id) => await repository.flush(id),
+    remember: async (id, options) => {
+      if (!memory) return null;
+      const chat = chats.get(id);
+      return chat ? await memory.rememberChat(chat, options) : null;
+    },
+    recall: async (query) => (memory ? await memory.recall(query) : null),
+    closeMemory: async () => {
+      if (memory) await memory.close();
+    },
   };
 };
