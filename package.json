@@ -264,5 +264,8 @@
     "lint": "ray lint",
     "publish": "npx @raycast/api@latest publish",
     "test": "node --test --test-concurrency=2 test/*.test.js"
+  },
+  "optionalDependencies": {
+    "longmemory": "^2.1.6"
   }
 }
